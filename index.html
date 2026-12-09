@@ -16,6 +16,7 @@
 :root{--bg:#fff;--fg:#14181f;--muted:#5a6270;--navy:#13294b;--zebra:#f2f5fa;--rule:#13294b;--win:#1e7a3c;--live:#b26a00;--bar:#d9e0ec;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#0f141c;--fg:#e8ecf2;--muted:#9aa4b4;--navy:#2a4a7d;--zebra:#161d28;--rule:#6f8fc4;--win:#5cc581;--live:#f0b453;--bar:#26324a;color-scheme:dark}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px Arial,Helvetica,sans-serif}
 .wrap{max-width:640px;margin:0 auto;padding:20px 16px 40px}
 h1{margin:0;font-size:26px}
@@ -38,7 +39,8 @@ tr.lead td{font-weight:bold}
 .seg{display:inline-flex;border:1px solid var(--navy);border-radius:8px;overflow:hidden;margin:0 0 4px}
 .seg button{font:inherit;font-size:14px;padding:7px 16px;border:0;background:transparent;color:var(--fg);cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
-.sn{color:var(--muted);font-size:13px;margin:-2px 0 8px}
+.status[hidden]+.seg{margin-top:14px}
+.sn{color:var(--muted);font-size:13px;margin:12px 0 8px}
 td.wl,th.wl{width:76px;text-align:right;white-space:nowrap}
 .games{display:grid;gap:10px}
 .g{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:8px;font-size:14px}
@@ -53,7 +55,7 @@ td.wl,th.wl{width:76px;text-align:right;white-space:nowrap}
 <body>
 <div class="wrap">
   <h1 id="title">Weekly Standings</h1>
-  <p class="sub">NFLGROUP2026 · weekly prize to most wins, points break ties · $90 / $40</p>
+  <p class="sub" id="sub">NFLGROUP2026 · weekly prize to most wins, points break ties · $90 / $40</p>
   <div class="status" id="status"><span class="chip">Loading</span></div>
   <div class="seg" role="group" aria-label="View"><button id="tabW" type="button" aria-pressed="true">This week</button><button id="tabS" type="button" aria-pressed="false">Season</button></div>
   <div id="body"></div>
@@ -67,7 +69,7 @@ const OWN={"srm":"SubbaTennis","gmt":"Naga G Tennis","vdsaintsnation":"VD","kira
 const who=n=>{const o=OWN[String(n).toLowerCase().replace(/[^a-z0-9]/g,'')];return o?'<span class="who">'+esc(o)+'</span>':''};
 function fmt(iso){try{return new Date(iso).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'})+' CT'}catch(e){return iso}}
 function render(d){
-  $('#title').textContent='Week '+d.week+' Standings';
+  WT='Week '+d.week+' Standings';if(!SEASON)$('#title').textContent=WT;
   const dec=d.games.filter(g=>g.winner).length,tot=d.games.length;
   $('#status').innerHTML='<span class="chip '+(dec===tot?'final':'live')+'">'+(dec===tot?'Final':dec+' of '+tot+' games final')+'</span><span class="chip">Updated '+esc(fmt(d.updatedAt))+'</span>';
   let prev=null,h='<h2>Standings</h2><table><thead><tr><th>#</th><th>Entry</th><th class="n">Losses</th><th class="n">Pts</th><th class="n">Left</th></tr></thead><tbody>';
@@ -82,11 +84,13 @@ function render(d){
 }
 function renderSeason(o){
   if(!o||!Array.isArray(o.rows))return;
-  let h='<h2>Season standings</h2><p class="sn">'+esc(o.label||'')+(o.updatedAt?' · updated '+esc(fmt(o.updatedAt)):'')+' · from Yahoo Overview</p><p class="sn">Grand prize goes to most total points. Top 6 paid: $550, $450, $350, $250, $175, $100. Ties split the prize.</p><div class="tbl"><table><thead><tr><th>#</th><th>Entry</th><th class="wl">W-L</th><th class="n">Pts</th></tr></thead><tbody>';
+  let h='<p class="sn">'+esc(o.label||'')+(o.updatedAt?' · updated '+esc(fmt(o.updatedAt)):'')+' · from Yahoo Overview</p><div class="tbl"><table><thead><tr><th>#</th><th>Entry</th><th class="wl">W-L</th><th class="n">Pts</th></tr></thead><tbody>';
   const PZ=[550,450,350,250,175,100];o.rows.forEach((r,i)=>{const tg=i<PZ.length?'<span class="prize">$'+PZ[i]+'</span>':'';h+='<tr'+(i===0?' class="lead"':'')+(i===PZ.length?' class="sep"':'')+'><td class="r">'+r.rank+'</td><td>'+esc(r.name)+who(r.name)+tg+'</td><td class="wl">'+r.W+'-'+r.L+'</td><td class="n">'+r.pts+'</td></tr>'});
   $('#season').innerHTML=h+'</tbody></table></div>';
 }
-function tab(s){$('#tabW').setAttribute('aria-pressed',String(!s));$('#tabS').setAttribute('aria-pressed',String(s));$('#body').hidden=s;$('#season').hidden=!s;try{localStorage.setItem('pickemTab',s?'s':'w')}catch(e){}}
+let WT='Weekly Standings',SEASON=false;
+const WSUB='NFLGROUP2026 · weekly prize to most wins, points break ties · $90 / $40',SSUB='NFLGROUP2026 · grand prize to most total points · top 6 paid: $550, $450, $350, $250, $175, $100 · ties split the prize';
+function tab(s){SEASON=s;$('#title').textContent=s?'Season Standings':WT;$('#sub').textContent=s?SSUB:WSUB;$('#status').hidden=s;$('#tabW').setAttribute('aria-pressed',String(!s));$('#tabS').setAttribute('aria-pressed',String(s));$('#body').hidden=s;$('#season').hidden=!s;try{localStorage.setItem('pickemTab',s?'s':'w')}catch(e){}}
 $('#tabW').onclick=()=>tab(false);$('#tabS').onclick=()=>tab(true);
 try{if(localStorage.getItem('pickemTab')==='s')tab(true)}catch(e){}
 async function load(){try{const r=await fetch('standings.json?t='+Date.now(),{cache:'no-store'});render(await r.json());fetch('overall.json?t='+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).then(renderSeason).catch(()=>{})}catch(e){$('#status').innerHTML='<span class="chip">Could not load standings</span>'}}
