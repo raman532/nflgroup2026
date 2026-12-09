@@ -35,6 +35,11 @@ tr.sep td{border-top:2px solid var(--rule)}
 tr.lead td{font-weight:bold}
 .prize{font-size:11px;letter-spacing:.05em;text-transform:uppercase;margin-left:6px;color:var(--muted);font-weight:normal}
 .who{margin-left:6px;font-size:12px;color:var(--muted);font-weight:normal}
+.seg{display:inline-flex;border:1px solid var(--navy);border-radius:8px;overflow:hidden;margin:0 0 4px}
+.seg button{font:inherit;font-size:14px;padding:7px 16px;border:0;background:transparent;color:var(--fg);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
+.sn{color:var(--muted);font-size:13px;margin:-2px 0 8px}
+td.wl,th.wl{width:76px;text-align:right;white-space:nowrap}
 .games{display:grid;gap:10px}
 .g{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:8px;font-size:14px}
 .t{font-weight:bold}.right{text-align:right}
@@ -50,7 +55,9 @@ tr.lead td{font-weight:bold}
   <h1 id="title">Weekly Standings</h1>
   <p class="sub">NFLGROUP2026 · fewest losses, then points · two prizes</p>
   <div class="status" id="status"><span class="chip">Loading</span></div>
+  <div class="seg" role="group" aria-label="View"><button id="tabW" type="button" aria-pressed="true">This week</button><button id="tabS" type="button" aria-pressed="false">Season</button></div>
   <div id="body"></div>
+  <div id="season" hidden></div>
   <p class="note">Losses include blank picks. Ties on losses go to most points. Picks for games that haven't kicked off are hidden by Yahoo, so splits fill in at kickoff. This page refreshes itself every few minutes.</p>
 </div>
 <script>
@@ -73,7 +80,16 @@ function render(d){
     h+='<div class="g"><span class="t '+fc+'">'+esc(g.fav)+'</span><div class="bar"><span style="width:'+p+'%"></span></div><span class="t right '+dc+'">'+esc(g.dog)+'</span><span class="cnt">'+(n?esc(g.fav)+' '+g.favN+' | '+esc(g.dog)+' '+g.dogN:'Picks hidden until kickoff')+(g.winner?' · '+esc(g.winner)+' won':'')+'</span></div>';});
   $('#body').innerHTML=h+'</div>';
 }
-async function load(){try{const r=await fetch('standings.json?t='+Date.now(),{cache:'no-store'});render(await r.json())}catch(e){$('#status').innerHTML='<span class="chip">Could not load standings</span>'}}
+function renderSeason(o){
+  if(!o||!Array.isArray(o.rows))return;
+  let h='<h2>Season standings</h2><p class="sn">'+esc(o.label||'')+(o.updatedAt?' · updated '+esc(fmt(o.updatedAt)):'')+' · from Yahoo Overview</p><div class="tbl"><table><thead><tr><th>#</th><th>Entry</th><th class="wl">W-L</th><th class="n">Pts</th></tr></thead><tbody>';
+  o.rows.forEach((r,i)=>{h+='<tr'+(i===0?' class="lead"':'')+'><td class="r">'+r.rank+'</td><td>'+esc(r.name)+who(r.name)+'</td><td class="wl">'+r.W+'-'+r.L+'</td><td class="n">'+r.pts+'</td></tr>'});
+  $('#season').innerHTML=h+'</tbody></table></div>';
+}
+function tab(s){$('#tabW').setAttribute('aria-pressed',String(!s));$('#tabS').setAttribute('aria-pressed',String(s));$('#body').hidden=s;$('#season').hidden=!s;try{localStorage.setItem('pickemTab',s?'s':'w')}catch(e){}}
+$('#tabW').onclick=()=>tab(false);$('#tabS').onclick=()=>tab(true);
+try{if(localStorage.getItem('pickemTab')==='s')tab(true)}catch(e){}
+async function load(){try{const r=await fetch('standings.json?t='+Date.now(),{cache:'no-store'});render(await r.json());fetch('overall.json?t='+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).then(renderSeason).catch(()=>{})}catch(e){$('#status').innerHTML='<span class="chip">Could not load standings</span>'}}
 load();setInterval(load,180000);
 </script>
 </body>
