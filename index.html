@@ -33,7 +33,7 @@ td.r{width:28px;color:var(--muted)}
 tbody tr:nth-child(even){background:var(--zebra)}
 tr.sep td{border-top:2px solid var(--rule)}
 tr.lead td{font-weight:bold}
-.prize{font-size:11px;letter-spacing:.05em;text-transform:uppercase;margin-left:6px;color:var(--muted);font-weight:normal}
+.prize{font-size:11px;letter-spacing:.05em;text-transform:uppercase;margin-left:6px;color:var(--muted);font-weight:normal;white-space:nowrap;display:inline-block}
 .who{margin-left:6px;font-size:12px;color:var(--muted);font-weight:normal}
 .seg{display:inline-flex;border:1px solid var(--navy);border-radius:8px;overflow:hidden;margin:0 0 4px}
 .seg button{font:inherit;font-size:14px;padding:7px 16px;border:0;background:transparent;color:var(--fg);cursor:pointer}
@@ -53,7 +53,7 @@ td.wl,th.wl{width:76px;text-align:right;white-space:nowrap}
 <body>
 <div class="wrap">
   <h1 id="title">Weekly Standings</h1>
-  <p class="sub">NFLGROUP2026 · fewest losses, then points · two prizes</p>
+  <p class="sub">NFLGROUP2026 · weekly prize to most wins, points break ties · $90 / $40</p>
   <div class="status" id="status"><span class="chip">Loading</span></div>
   <div class="seg" role="group" aria-label="View"><button id="tabW" type="button" aria-pressed="true">This week</button><button id="tabS" type="button" aria-pressed="false">Season</button></div>
   <div id="body"></div>
@@ -72,7 +72,7 @@ function render(d){
   $('#status').innerHTML='<span class="chip '+(dec===tot?'final':'live')+'">'+(dec===tot?'Final':dec+' of '+tot+' games final')+'</span><span class="chip">Updated '+esc(fmt(d.updatedAt))+'</span>';
   let prev=null,h='<h2>Standings</h2><table><thead><tr><th>#</th><th>Entry</th><th class="n">Losses</th><th class="n">Pts</th><th class="n">Left</th></tr></thead><tbody>';
   d.rows.forEach((r,i)=>{const c=[];if(prev!==null&&r.L!==prev)c.push('sep');if(i===0)c.push('lead');prev=r.L;
-    const tag=i===0?'<span class="prize">1st</span>':i===1?'<span class="prize">2nd</span>':'';
+    const tag=i===0?'<span class="prize">1st · $90</span>':i===1?'<span class="prize">2nd · $40</span>':'';
     h+='<tr class="'+c.join(' ')+'"><td class="r">'+(i+1)+'</td><td>'+esc(r.name)+who(r.name)+tag+'</td><td class="n">'+r.L+'</td><td class="n">'+r.pts+'</td><td class="n">'+r.P+'</td></tr>';});
   h+='</tbody></table><h2>Pick splits</h2><div class="games">';
   d.games.forEach(g=>{const n=g.favN+g.dogN,p=n?Math.round(100*g.favN/n):0;
@@ -82,8 +82,8 @@ function render(d){
 }
 function renderSeason(o){
   if(!o||!Array.isArray(o.rows))return;
-  let h='<h2>Season standings</h2><p class="sn">'+esc(o.label||'')+(o.updatedAt?' · updated '+esc(fmt(o.updatedAt)):'')+' · from Yahoo Overview</p><div class="tbl"><table><thead><tr><th>#</th><th>Entry</th><th class="wl">W-L</th><th class="n">Pts</th></tr></thead><tbody>';
-  o.rows.forEach((r,i)=>{h+='<tr'+(i===0?' class="lead"':'')+'><td class="r">'+r.rank+'</td><td>'+esc(r.name)+who(r.name)+'</td><td class="wl">'+r.W+'-'+r.L+'</td><td class="n">'+r.pts+'</td></tr>'});
+  let h='<h2>Season standings</h2><p class="sn">'+esc(o.label||'')+(o.updatedAt?' · updated '+esc(fmt(o.updatedAt)):'')+' · from Yahoo Overview</p><p class="sn">Grand prize goes to most total points. Top 6 paid: $550, $450, $350, $250, $175, $100. Ties split the prize.</p><div class="tbl"><table><thead><tr><th>#</th><th>Entry</th><th class="wl">W-L</th><th class="n">Pts</th></tr></thead><tbody>';
+  const PZ=[550,450,350,250,175,100];o.rows.forEach((r,i)=>{const tg=i<PZ.length?'<span class="prize">$'+PZ[i]+'</span>':'';h+='<tr'+(i===0?' class="lead"':'')+(i===PZ.length?' class="sep"':'')+'><td class="r">'+r.rank+'</td><td>'+esc(r.name)+who(r.name)+tg+'</td><td class="wl">'+r.W+'-'+r.L+'</td><td class="n">'+r.pts+'</td></tr>'});
   $('#season').innerHTML=h+'</tbody></table></div>';
 }
 function tab(s){$('#tabW').setAttribute('aria-pressed',String(!s));$('#tabS').setAttribute('aria-pressed',String(s));$('#body').hidden=s;$('#season').hidden=!s;try{localStorage.setItem('pickemTab',s?'s':'w')}catch(e){}}
