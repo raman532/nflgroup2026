@@ -12,36 +12,41 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pick'em">
 <meta name="theme-color" content="#13294b">
+
 <style>
-:root{--bg:#fff;--fg:#14181f;--muted:#5a6270;--navy:#13294b;--zebra:#f2f5fa;--rule:#13294b;--win:#1e7a3c;--live:#b26a00;--bar:#d9e0ec;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#0f141c;--fg:#e8ecf2;--muted:#9aa4b4;--navy:#2a4a7d;--zebra:#161d28;--rule:#6f8fc4;--win:#5cc581;--live:#f0b453;--bar:#26324a;color-scheme:dark}}
+:root{--bg:#fff;--fg:#14181f;--muted:#5a6270;--navy:#13294b;--zebra:#f2f5fa;--rule:#13294b;--win:#1e7a3c;--live:#b26a00;--bar:#d9e0ec;--card:#f4f6fa;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141c;--fg:#e8ecf2;--muted:#9aa4b4;--navy:#2a4a7d;--zebra:#161d28;--rule:#6f8fc4;--win:#5cc581;--live:#f0b453;--bar:#26324a;--card:#161d28;color-scheme:dark}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px Arial,Helvetica,sans-serif}
 .wrap{max-width:640px;margin:0 auto;padding:20px 16px 40px}
-h1{margin:0;font-size:26px}
-.sub{color:var(--muted);margin:6px 0 0;font-size:14px}
-.status{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}
-.chip{font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:4px 9px;border-radius:999px;border:1px solid var(--bar);color:var(--muted)}
+.eyebrow{margin:0 0 4px;font-size:12px;font-weight:bold;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{margin:0;font-size:26px;line-height:1.2}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+.chip{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--bar);color:var(--muted)}
 .chip.live{border-color:var(--live);color:var(--live)}
-.chip.final{border-color:var(--win);color:var(--win)}
+.chip.final{border-color:var(--win);color:var(--win);font-weight:bold}
+.seg{display:flex;border:1px solid var(--navy);border-radius:8px;overflow:hidden;margin:0 0 14px}
+.seg button{flex:1;font:inherit;font-size:14px;font-weight:bold;padding:8px 16px;border:0;background:transparent;color:var(--fg);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
+.rule{background:var(--card);border-radius:10px;padding:12px 14px;margin:0 0 18px}
+.rule h3{margin:0 0 4px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.rule p{margin:0 0 10px;font-size:14px;line-height:1.4}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{font-size:13px;padding:4px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--bar);white-space:nowrap}
+.pill b{color:var(--muted);font-weight:normal;margin-right:4px}
 h2{font-size:17px;margin:26px 0 8px}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th{background:var(--navy);color:#fff;text-align:left;padding:8px 10px;font-size:14px}
-td{padding:7px 10px}
-th.n,td.n{text-align:right;width:56px}
+th{background:var(--navy);color:#fff;text-align:left;padding:8px;font-size:13px}
+td{padding:7px 8px;vertical-align:top}
+th.n,td.n{text-align:right;white-space:nowrap}
 td.r{width:28px;color:var(--muted)}
 tbody tr:nth-child(even){background:var(--zebra)}
 tr.sep td{border-top:2px solid var(--rule)}
 tr.lead td{font-weight:bold}
-.prize{font-size:11px;letter-spacing:.05em;text-transform:uppercase;margin-left:6px;color:var(--muted);font-weight:normal;white-space:nowrap;display:inline-block}
-.who{margin-left:6px;font-size:12px;color:var(--muted);font-weight:normal}
-.seg{display:inline-flex;border:1px solid var(--navy);border-radius:8px;overflow:hidden;margin:0 0 4px}
-.seg button{font:inherit;font-size:14px;padding:7px 16px;border:0;background:transparent;color:var(--fg);cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
-.status[hidden]+.seg{margin-top:14px}
-.sn{color:var(--muted);font-size:13px;margin:12px 0 8px}
-td.wl,th.wl{width:76px;text-align:right;white-space:nowrap}
+.prize{font-size:11px;margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--navy);color:#fff;font-weight:bold;white-space:nowrap;display:inline-block}
+.who{display:block;margin-top:1px;font-size:12px;color:var(--muted);font-weight:normal}
+td.wl,th.wl{text-align:right;white-space:nowrap}
 .games{display:grid;gap:10px}
 .g{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:8px;font-size:14px}
 .t{font-weight:bold}.right{text-align:right}
@@ -54,46 +59,64 @@ td.wl,th.wl{width:76px;text-align:right;white-space:nowrap}
 </head>
 <body>
 <div class="wrap">
+  <p class="eyebrow">NFLGROUP2026 Pick'em</p>
   <h1 id="title">Weekly Standings</h1>
-  <p class="sub" id="sub">NFLGROUP2026 · weekly prize to most wins, points break ties · $90 / $40</p>
-  <div class="status" id="status"><span class="chip">Loading</span></div>
-  <div class="seg" role="group" aria-label="View"><button id="tabW" type="button" aria-pressed="true">This week</button><button id="tabS" type="button" aria-pressed="false">Season</button></div>
+  <div class="meta" id="meta"><span class="chip">Loading…</span></div>
+  <div class="seg" role="group" aria-label="View"><button id="tabW" type="button" aria-pressed="true">This Week</button><button id="tabS" type="button" aria-pressed="false">Season</button></div>
+  <div class="rule" id="ruleW">
+    <h3>Weekly Prize</h3>
+    <p>Most wins takes the week. Points break ties.</p>
+    <div class="pills"><span class="pill"><b>1st</b>$90</span><span class="pill"><b>2nd</b>$40</span></div>
+  </div>
+  <div class="rule" id="ruleS" hidden>
+    <h3>Grand Prize</h3>
+    <p>Most total points for the season wins. Ties split the prize.</p>
+    <div class="pills"><span class="pill"><b>1st</b>$550</span><span class="pill"><b>2nd</b>$450</span><span class="pill"><b>3rd</b>$350</span><span class="pill"><b>4th</b>$250</span><span class="pill"><b>5th</b>$175</span><span class="pill"><b>6th</b>$100</span></div>
+  </div>
   <div id="body"></div>
   <div id="season" hidden></div>
-  <p class="note">Losses include blank picks. Ties on losses go to most points. Picks for games that haven't kicked off are hidden by Yahoo, so splits fill in at kickoff. This page refreshes itself every few minutes.</p>
+  <p class="note" id="noteW">Losses include blank picks. Yahoo hides each game's picks until kickoff. This page refreshes every few minutes.</p>
+  <p class="note" id="noteS" hidden>Season totals come from the Overview tab on Yahoo.</p>
 </div>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const OWN={"srm":"SubbaTennis","gmt":"Naga G Tennis","vdsaintsnation":"VD","kiran":"Kiran Bheema","kamina":"Vishal Dahalkar","mandumukka":"Naveen Tennis","vijaynovak":"Vijay Tennis","roger":"Srini Challuri","handfootball":"Sanjay","fumbleandchill":"Karthik Tennis","kantara13":"Anant BG","ramzz":"Ramana Bheema","relaxitsonlyff":"Rajiv NewOrleans","coinflipcasino":"Satya The Angry Man","prasad":"Prasad Nuthalapati","commonwinner":"Aman Tennis","midwaymonsters2026":"Ganesh-Jatin","johnjohnnyjanardhan":"Bhal Tennis","kairampicks":"Kairam Krishna","dabears":"Saswat Naga","chieftains":"Subbu P NFL Pool","touchdownbears":"Jatin Tennis","koti":"Koteshwar","cabo":"Rajeeb The CABO","bearwithmewererebuilding":"Raja Saripalli","rockers":"Vinod Naveen Tennis","theweeklylock":"Guru Tennis","sainthawks":"Venubabu Pinninti","sagar":"Sagar Pradeep","vikrammenezes":"Vikram Pradeep","mahesh":"Mahesh Pradeep","suvi":"Suvendu Rout","kodagu":"Pradeep Tennis","sundaysareforfootball":"Venkat Ravi","nanju":"Nanju Pradeep","b4brave":"Bheema Tennis","vjnfl":"Vijay Sanchula","infinitygold8":"Abhijit","johnniewalker":"Phani Bgroup","z":"Prasad Musunuru","playbold":"Siva Gupta Subbu","touchdowncaesar":"Ankit NFL Pool","anbubadass":"Anbu"};
 const who=n=>{const o=OWN[String(n).toLowerCase().replace(/[^a-z0-9]/g,'')];return o?'<span class="who">'+esc(o)+'</span>':''};
-function fmt(iso){try{return new Date(iso).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'})+' CT'}catch(e){return iso}}
+function fmt(iso){try{const d=new Date(iso),z={timeZone:'America/Chicago'};return d.toLocaleDateString('en-US',{...z,weekday:'short',month:'short',day:'numeric'})+' · '+d.toLocaleTimeString('en-US',{...z,hour:'numeric',minute:'2-digit'})+' CT'}catch(e){return iso}}
+const ORD=['1st','2nd','3rd','4th','5th','6th'];
+let WT='Weekly Standings',SEASON=false,WMETA='',SMETA='';
 function render(d){
-  WT='Week '+d.week+' Standings';if(!SEASON)$('#title').textContent=WT;
+  WT='Week '+d.week+' Standings';
   const dec=d.games.filter(g=>g.winner).length,tot=d.games.length;
-  $('#status').innerHTML='<span class="chip '+(dec===tot?'final':'live')+'">'+(dec===tot?'Final':dec+' of '+tot+' games final')+'</span><span class="chip">Updated '+esc(fmt(d.updatedAt))+'</span>';
-  let prev=null,h='<h2>Standings</h2><table><thead><tr><th>#</th><th>Entry</th><th class="n">Losses</th><th class="n">Pts</th><th class="n">Left</th></tr></thead><tbody>';
+  WMETA='<span class="chip '+(dec===tot?'final':'live')+'">'+(dec===tot?'Final':dec+' of '+tot+' Games Final')+'</span><span class="chip">Updated '+esc(fmt(d.updatedAt))+'</span>';
+  let prev=null,h='<table><thead><tr><th>#</th><th>Team</th><th class="n">Losses</th><th class="n">Points</th><th class="n">Left</th></tr></thead><tbody>';
   d.rows.forEach((r,i)=>{const c=[];if(prev!==null&&r.L!==prev)c.push('sep');if(i===0)c.push('lead');prev=r.L;
-    const tag=i===0?'<span class="prize">1st · $90</span>':i===1?'<span class="prize">2nd · $40</span>':'';
-    h+='<tr class="'+c.join(' ')+'"><td class="r">'+(i+1)+'</td><td>'+esc(r.name)+who(r.name)+tag+'</td><td class="n">'+r.L+'</td><td class="n">'+r.pts+'</td><td class="n">'+r.P+'</td></tr>';});
-  h+='</tbody></table><h2>Pick splits</h2><div class="games">';
+    const tag=i===0?'<span class="prize">$90</span>':i===1?'<span class="prize">$40</span>':'';
+    h+='<tr class="'+c.join(' ')+'"><td class="r">'+(i+1)+'</td><td>'+esc(r.name)+tag+who(r.name)+'</td><td class="n">'+r.L+'</td><td class="n">'+r.pts+'</td><td class="n">'+r.P+'</td></tr>';});
+  h+='</tbody></table><h2>Pick Splits</h2><div class="games">';
   d.games.forEach(g=>{const n=g.favN+g.dogN,p=n?Math.round(100*g.favN/n):0;
     const fc=g.winner?(g.winner===g.fav?'w':'l'):'',dc=g.winner?(g.winner===g.dog?'w':'l'):'';
-    h+='<div class="g"><span class="t '+fc+'">'+esc(g.fav)+'</span><div class="bar"><span style="width:'+p+'%"></span></div><span class="t right '+dc+'">'+esc(g.dog)+'</span><span class="cnt">'+(n?esc(g.fav)+' '+g.favN+' | '+esc(g.dog)+' '+g.dogN:'Picks hidden until kickoff')+(g.winner?' · '+esc(g.winner)+' won':'')+'</span></div>';});
+    h+='<div class="g"><span class="t '+fc+'">'+esc(g.fav)+'</span><div class="bar"><span style="width:'+p+'%"></span></div><span class="t right '+dc+'">'+esc(g.dog)+'</span><span class="cnt">'+(n?esc(g.fav)+' '+g.favN+' · '+esc(g.dog)+' '+g.dogN:'Picks hidden until kickoff')+(g.winner?' · '+esc(g.winner)+' won':'')+'</span></div>';});
   $('#body').innerHTML=h+'</div>';
+  paint();
 }
 function renderSeason(o){
   if(!o||!Array.isArray(o.rows))return;
-  let h='<p class="sn">'+esc(o.label||'')+(o.updatedAt?' · updated '+esc(fmt(o.updatedAt)):'')+' · from Yahoo Overview</p><div class="tbl"><table><thead><tr><th>#</th><th>Entry</th><th class="wl">W-L</th><th class="n">Pts</th></tr></thead><tbody>';
-  const PZ=[550,450,350,250,175,100];o.rows.forEach((r,i)=>{const tg=i<PZ.length?'<span class="prize">$'+PZ[i]+'</span>':'';h+='<tr'+(i===0?' class="lead"':'')+(i===PZ.length?' class="sep"':'')+'><td class="r">'+r.rank+'</td><td>'+esc(r.name)+who(r.name)+tg+'</td><td class="wl">'+r.W+'-'+r.L+'</td><td class="n">'+r.pts+'</td></tr>'});
-  $('#season').innerHTML=h+'</tbody></table></div>';
+  SMETA='<span class="chip">'+esc(o.label||'')+'</span>'+(o.updatedAt?'<span class="chip">Updated '+esc(fmt(o.updatedAt))+'</span>':'');
+  let h='<table><thead><tr><th>#</th><th>Team</th><th class="wl">W–L</th><th class="n">Points</th></tr></thead><tbody>';
+  const PZ=[550,450,350,250,175,100];
+  o.rows.forEach((r,i)=>{const tg=i<PZ.length?'<span class="prize">$'+PZ[i]+'</span>':'';h+='<tr'+(i===0?' class="lead"':'')+(i===PZ.length?' class="sep"':'')+'><td class="r">'+r.rank+'</td><td>'+esc(r.name)+tg+who(r.name)+'</td><td class="wl">'+r.W+'–'+r.L+'</td><td class="n">'+r.pts+'</td></tr>'});
+  $('#season').innerHTML=h+'</tbody></table>';
+  paint();
 }
-let WT='Weekly Standings',SEASON=false;
-const WSUB='NFLGROUP2026 · weekly prize to most wins, points break ties · $90 / $40',SSUB='NFLGROUP2026 · grand prize to most total points · top 6 paid: $550, $450, $350, $250, $175, $100 · ties split the prize';
-function tab(s){SEASON=s;$('#title').textContent=s?'Season Standings':WT;$('#sub').textContent=s?SSUB:WSUB;$('#status').hidden=s;$('#tabW').setAttribute('aria-pressed',String(!s));$('#tabS').setAttribute('aria-pressed',String(s));$('#body').hidden=s;$('#season').hidden=!s;try{localStorage.setItem('pickemTab',s?'s':'w')}catch(e){}}
+function paint(){$('#title').textContent=SEASON?'Season Standings':WT;$('#meta').innerHTML=(SEASON?SMETA:WMETA)||'<span class="chip">Loading…</span>'}
+function tab(s){SEASON=s;['#body','#ruleW','#noteW'].forEach(x=>$(x).hidden=s);['#season','#ruleS','#noteS'].forEach(x=>$(x).hidden=!s);$('#tabW').setAttribute('aria-pressed',String(!s));$('#tabS').setAttribute('aria-pressed',String(s));paint();try{localStorage.setItem('pickemTab',s?'s':'w')}catch(e){}}
 $('#tabW').onclick=()=>tab(false);$('#tabS').onclick=()=>tab(true);
 try{if(localStorage.getItem('pickemTab')==='s')tab(true)}catch(e){}
-async function load(){try{const r=await fetch('standings.json?t='+Date.now(),{cache:'no-store'});render(await r.json());fetch('overall.json?t='+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).then(renderSeason).catch(()=>{})}catch(e){$('#status').innerHTML='<span class="chip">Could not load standings</span>'}}
+</script>
+<script>
+async function load(){try{const r=await fetch('standings.json?t='+Date.now(),{cache:'no-store'});render(await r.json());fetch('overall.json?t='+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).then(renderSeason).catch(()=>{})}catch(e){$('#meta').innerHTML='<span class="chip">Could not load standings</span>'}}
 load();setInterval(load,180000);
 </script>
 </body>
