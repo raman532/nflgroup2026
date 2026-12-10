@@ -70,11 +70,26 @@ html[data-skin] .pill b{color:var(--hl)}
 .top .eyebrow{margin:0}
 .skin{font:inherit;font-size:12px;font-weight:bold;padding:5px 10px;border-radius:999px;border:1px solid var(--bar);background:var(--card);color:var(--fg);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .skin i{display:inline-block;width:12px;height:12px;border-radius:50%;background:conic-gradient(#13294b 0 33%,#c83803 0 66%,#c9a24a 0);border:1px solid var(--bar)}
+
+/* Team themes: colors are set from the team list in the script */
+html[data-skin^="t-"] body{background:radial-gradient(120% 60% at 50% 0%,var(--glow) 0%,var(--bg) 60%) fixed}
+.sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}
+.sheet[hidden]{display:none!important}
+.panel{width:100%;max-width:640px;max-height:82vh;overflow:auto;background:var(--bg);color:var(--fg);border-radius:16px 16px 0 0;padding:14px 16px 24px;box-shadow:0 -8px 30px rgba(0,0,0,.35)}
+.panel header{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-14px;background:var(--bg);padding:6px 0 10px;margin-top:-6px}
+.panel header b{font-size:17px}
+.panel .x{font:inherit;font-size:14px;font-weight:bold;border:1px solid var(--bar);background:var(--card);color:var(--fg);border-radius:999px;padding:5px 12px;cursor:pointer}
+.panel h4{margin:14px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.opt{display:flex;align-items:center;gap:8px;font:inherit;font-size:14px;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid var(--bar);background:var(--card);color:var(--fg);cursor:pointer;min-width:0}
+.opt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt[aria-pressed="true"]{border-color:var(--navy);box-shadow:0 0 0 1px var(--navy) inset;font-weight:bold}
+.dot{flex:none;width:18px;height:18px;border-radius:50%;border:1px solid rgba(127,127,127,.5)}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><p class="eyebrow">NFLGROUP2026 Pick'em</p><button class="skin" id="skin" type="button" aria-label="Change color theme"><i></i><span id="skinName">Classic</span></button></div>
+  <div class="top"><p class="eyebrow">NFLGROUP2026 Pick'em</p><button class="skin" id="skin" type="button" aria-label="Change color theme" aria-haspopup="dialog"><i id="skinDot"></i><span id="skinName">Classic</span></button></div>
   <h1 id="title">Weekly Standings</h1>
   <div class="meta" id="meta"><span class="chip">Loading…</span></div>
   <div class="seg" role="group" aria-label="View"><button id="tabW" type="button" aria-pressed="true">This Week</button><button id="tabS" type="button" aria-pressed="false">Season</button></div>
@@ -93,6 +108,7 @@ html[data-skin] .pill b{color:var(--hl)}
   <p class="note" id="noteW">A missed pick counts as a loss once that game locks. Yahoo hides each game's picks until kickoff. This page refreshes every few minutes.</p>
   <p class="note" id="noteS" hidden>Season totals come from the Overview tab on Yahoo.</p>
 </div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="Choose a theme"><div class="panel"><header><b>Choose a Theme</b><button class="x" id="sheetX" type="button">Done</button></header><div id="opts"></div></div></div>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -133,10 +149,40 @@ function renderSeason(o){
 function paint(){$('#title').textContent=SEASON?'Season Standings':WT;$('#meta').innerHTML=(SEASON?SMETA:WMETA)||'<span class="chip">Loading…</span>'}
 function tab(s){SEASON=s;['#body','#ruleW','#noteW'].forEach(x=>$(x).hidden=s);['#season','#ruleS','#noteS'].forEach(x=>$(x).hidden=!s);$('#tabW').setAttribute('aria-pressed',String(!s));$('#tabS').setAttribute('aria-pressed',String(s));paint();try{localStorage.setItem('pickemTab',s?'s':'w')}catch(e){}}
 
-const SKINS=[['','Classic'],['bears','Bears'],['gold','Midnight Gold']];
-function setSkin(k){const i=Math.max(0,SKINS.findIndex(x=>x[0]===k));const v=SKINS[i][0];if(v)document.documentElement.dataset.skin=v;else delete document.documentElement.dataset.skin;$('#skinName').textContent=SKINS[i][1];try{localStorage.setItem('pickemSkin',v)}catch(e){}}
-$('#skin').onclick=()=>{const cur=document.documentElement.dataset.skin||'';const i=SKINS.findIndex(x=>x[0]===cur);setSkin(SKINS[(i+1)%SKINS.length][0])};
-try{setSkin(localStorage.getItem('pickemSkin')||'')}catch(e){}
+const TEAMS=[
+['AFC East',[['buf','Bills','#00338D','#C60C30'],['mia','Dolphins','#005778','#FC4C02'],['ne','Patriots','#002244','#C60C30'],['nyj','Jets','#125740','#FFFFFF']]],
+['AFC North',[['bal','Ravens','#241773','#C4A12E'],['cin','Bengals','#101010','#FB4F14'],['cle','Browns','#311D00','#FF3C00'],['pit','Steelers','#101820','#FFB612']]],
+['AFC South',[['hou','Texans','#03202F','#C8203A'],['ind','Colts','#002C5F','#C9CED1'],['jax','Jaguars','#101820','#16A2B3'],['ten','Titans','#0C2340','#4B92DB']]],
+['AFC West',[['den','Broncos','#002244','#FB4F14'],['kc','Chiefs','#5A0716','#FFB81C'],['lv','Raiders','#0A0A0A','#A5ACAF'],['lac','Chargers','#002A5E','#FFC20E']]],
+['NFC East',[['dal','Cowboys','#002A6E','#B0B7BC'],['nyg','Giants','#0B2265','#C8203A'],['phi','Eagles','#004C54','#A5ACAF'],['was','Commanders','#5A1414','#FFB612']]],
+['NFC North',[['chi','Bears','#0B162A','#C83803'],['det','Lions','#0B2A45','#1F8FD6'],['gb','Packers','#203731','#FFB612'],['min','Vikings','#4F2683','#FFC62F']]],
+['NFC South',[['atl','Falcons','#101010','#C8203A'],['car','Panthers','#101820','#0091D5'],['no','Saints','#101820','#D3BC8D'],['tb','Buccaneers','#34302B','#E21B1B']]],
+['NFC West',[['ari','Cardinals','#2A0A12','#C2304F'],['lar','Rams','#003594','#FFA300'],['sf','49ers','#3A0707','#C9AE6E'],['sea','Seahawks','#002244','#69BE28']]]];
+const FEAT=[['','Classic','#13294b','#f4f6fa'],['gold','Midnight Gold','#0b1220','#c9a24a']];
+const hx=h=>{h=h.replace('#','');return [0,2,4].map(i=>parseInt(h.substr(i,2),16))};
+const toh=a=>'#'+a.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+const mix=(a,b,t)=>toh(hx(a).map((v,i)=>v+(hx(b)[i]-v)*t));
+const lum=c=>{const [r,g,b]=hx(c).map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*r+.7152*g+.0722*b};
+function teamVars(base,acc){const bg=mix(base,'#000000',lum(base)>.04?.55:.25);const fg='#f3f5f9';
+  return {'--bg':bg,'--fg':fg,'--muted':mix(fg,bg,.42),'--navy':acc,'--onacc':lum(acc)>.4?'#111111':'#ffffff','--zebra':mix(bg,'#ffffff',.05),'--rule':acc,'--win':'#7fd49b','--live':'#f2c25c','--bar':mix(bg,'#ffffff',.16),'--card':mix(bg,'#ffffff',.04),'--hl':lum(acc)<.12?mix(acc,'#ffffff',.35):acc,'--glow':mix(base,'#000000',.15)}}
+const ALL={};TEAMS.forEach(([,ts])=>ts.forEach(t=>ALL['t-'+t[0]]=t));
+const VARKEYS=['--bg','--fg','--muted','--navy','--onacc','--zebra','--rule','--win','--live','--bar','--card','--hl','--glow'];
+function setSkin(k){const root=document.documentElement;VARKEYS.forEach(v=>root.style.removeProperty(v));
+  let name='Classic',dot='conic-gradient(#13294b 0 50%,#c9a24a 0)';
+  if(k==='bears')k='t-chi';
+  if(ALL[k]){const t=ALL[k];const vs=teamVars(t[2],t[3]);Object.entries(vs).forEach(([a,b])=>root.style.setProperty(a,b));root.dataset.skin=k;name=t[1];dot='linear-gradient(90deg,'+t[2]+' 50%,'+t[3]+' 50%)'}
+  else if(k==='gold'){root.dataset.skin='gold';name='Midnight Gold';dot='linear-gradient(90deg,#0b1220 50%,#c9a24a 50%)'}
+  else{delete root.dataset.skin;k=''}
+  $('#skinName').textContent=name;$('#skinDot').style.background=dot;
+  document.querySelectorAll('.opt').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));
+  try{localStorage.setItem('pickemSkin',k)}catch(e){}}
+function opt(k,n,a,b){return '<button class="opt" type="button" data-k="'+k+'"><i class="dot" style="background:linear-gradient(90deg,'+a+' 50%,'+b+' 50%)"></i><span>'+esc(n)+'</span></button>'}
+$('#opts').innerHTML='<h4>Featured</h4><div class="opts">'+FEAT.map(f=>opt(f[0],f[1],f[2],f[3])).join('')+'</div>'+TEAMS.map(([d,ts])=>'<h4>'+d+'</h4><div class="opts">'+ts.map(t=>opt('t-'+t[0],t[1],t[2],t[3])).join('')+'</div>').join('');
+$('#opts').onclick=e=>{const b=e.target.closest('.opt');if(b)setSkin(b.dataset.k)};
+$('#skin').onclick=()=>{$('#sheet').hidden=false};
+$('#sheetX').onclick=()=>{$('#sheet').hidden=true};
+$('#sheet').onclick=e=>{if(e.target.id==='sheet')$('#sheet').hidden=true};
+try{setSkin(localStorage.getItem('pickemSkin')||'')}catch(e){setSkin('')}
 $('#tabW').onclick=()=>tab(false);$('#tabS').onclick=()=>tab(true);
 try{if(localStorage.getItem('pickemTab')==='s')tab(true)}catch(e){}
 </script>
