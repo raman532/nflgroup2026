@@ -28,7 +28,7 @@ h1{margin:0;font-size:26px;line-height:1.2}
 .chip.final{border-color:var(--win);color:var(--win);font-weight:bold}
 .seg{display:flex;border:1px solid var(--navy);border-radius:8px;overflow:hidden;margin:0 0 14px}
 .seg button{flex:1;font:inherit;font-size:14px;font-weight:bold;padding:8px 16px;border:0;background:transparent;color:var(--fg);cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
+.seg button[aria-pressed="true"]{background:var(--navy);color:var(--onacc,#fff)}
 .rule{background:var(--card);border-radius:10px;padding:12px 14px;margin:0 0 18px}
 .rule h3{margin:0 0 4px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .rule p{margin:0 0 10px;font-size:14px;line-height:1.4}
@@ -37,14 +37,14 @@ h1{margin:0;font-size:26px;line-height:1.2}
 .pill b{color:var(--muted);font-weight:normal;margin-right:4px}
 h2{font-size:17px;margin:26px 0 8px}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th{background:var(--navy);color:#fff;text-align:left;padding:8px;font-size:13px}
+th{background:var(--navy);color:var(--onacc,#fff);text-align:left;padding:8px;font-size:13px}
 td{padding:7px 8px;vertical-align:top}
 th.n,td.n{text-align:right;white-space:nowrap}
 td.r{width:28px;color:var(--muted)}
 tbody tr:nth-child(even){background:var(--zebra)}
 tr.sep td{border-top:2px solid var(--rule)}
 tr.lead td{font-weight:bold}
-.prize{font-size:11px;margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--navy);color:#fff;font-weight:bold;white-space:nowrap;display:inline-block}
+.prize{font-size:11px;margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--navy);color:var(--onacc,#fff);font-weight:bold;white-space:nowrap;display:inline-block}
 .who{display:block;margin-top:1px;font-size:12px;color:var(--muted);font-weight:normal}
 td.wl,th.wl{text-align:left;white-space:nowrap;padding-left:12px;padding-right:32px}
 .games{display:grid;gap:10px}
@@ -55,11 +55,26 @@ td.wl,th.wl{text-align:left;white-space:nowrap;padding-left:12px;padding-right:3
 .bar span{display:block;background:var(--navy)}
 .cnt{font-size:12px;color:var(--muted);grid-column:1/-1;margin-top:-4px}
 .note{color:var(--muted);font-size:13px;margin-top:24px;line-height:1.5}
+
+/* Rich themes, picked with the Theme button; Classic follows the phone's light/dark setting */
+:root:root[data-skin="bears"]{--bg:#0b162a;--fg:#f3f5f9;--muted:#9aa6bd;--navy:#c83803;--onacc:#ffffff;--zebra:#111f38;--rule:#c83803;--win:#7fd49b;--live:#f2a25c;--bar:#26365a;--card:#101d35;--hl:#f26a2a;color-scheme:dark}
+html[data-skin="bears"] body{background:radial-gradient(120% 60% at 50% 0%,#162a4d 0%,#0b162a 60%) fixed}
+:root:root[data-skin="gold"]{--bg:#0b1220;--fg:#f4ecd8;--muted:#a89f8a;--navy:#c9a24a;--onacc:#16110a;--zebra:#111a2c;--rule:#c9a24a;--win:#86d6a2;--live:#e8b85c;--bar:#29344d;--card:#121c30;--hl:#e0bf6e;color-scheme:dark}
+html[data-skin="gold"] body{background:radial-gradient(120% 60% at 50% 0%,#18233c 0%,#0b1220 60%) fixed}
+html[data-skin] h1,html[data-skin] .eyebrow{color:var(--hl)}
+html[data-skin] .eyebrow{opacity:.85}
+html[data-skin] .rule{border:1px solid var(--bar)}
+html[data-skin] .pill{background:transparent;border-color:var(--navy)}
+html[data-skin] .pill b{color:var(--hl)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 4px}
+.top .eyebrow{margin:0}
+.skin{font:inherit;font-size:12px;font-weight:bold;padding:5px 10px;border-radius:999px;border:1px solid var(--bar);background:var(--card);color:var(--fg);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.skin i{display:inline-block;width:12px;height:12px;border-radius:50%;background:conic-gradient(#13294b 0 33%,#c83803 0 66%,#c9a24a 0);border:1px solid var(--bar)}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <p class="eyebrow">NFLGROUP2026 Pick'em</p>
+  <div class="top"><p class="eyebrow">NFLGROUP2026 Pick'em</p><button class="skin" id="skin" type="button" aria-label="Change color theme"><i></i><span id="skinName">Classic</span></button></div>
   <h1 id="title">Weekly Standings</h1>
   <div class="meta" id="meta"><span class="chip">Loading…</span></div>
   <div class="seg" role="group" aria-label="View"><button id="tabW" type="button" aria-pressed="true">This Week</button><button id="tabS" type="button" aria-pressed="false">Season</button></div>
@@ -112,6 +127,11 @@ function renderSeason(o){
 }
 function paint(){$('#title').textContent=SEASON?'Season Standings':WT;$('#meta').innerHTML=(SEASON?SMETA:WMETA)||'<span class="chip">Loading…</span>'}
 function tab(s){SEASON=s;['#body','#ruleW','#noteW'].forEach(x=>$(x).hidden=s);['#season','#ruleS','#noteS'].forEach(x=>$(x).hidden=!s);$('#tabW').setAttribute('aria-pressed',String(!s));$('#tabS').setAttribute('aria-pressed',String(s));paint();try{localStorage.setItem('pickemTab',s?'s':'w')}catch(e){}}
+
+const SKINS=[['','Classic'],['bears','Bears'],['gold','Midnight Gold']];
+function setSkin(k){const i=Math.max(0,SKINS.findIndex(x=>x[0]===k));const v=SKINS[i][0];if(v)document.documentElement.dataset.skin=v;else delete document.documentElement.dataset.skin;$('#skinName').textContent=SKINS[i][1];try{localStorage.setItem('pickemSkin',v)}catch(e){}}
+$('#skin').onclick=()=>{const cur=document.documentElement.dataset.skin||'';const i=SKINS.findIndex(x=>x[0]===cur);setSkin(SKINS[(i+1)%SKINS.length][0])};
+try{setSkin(localStorage.getItem('pickemSkin')||'')}catch(e){}
 $('#tabW').onclick=()=>tab(false);$('#tabS').onclick=()=>tab(true);
 try{if(localStorage.getItem('pickemTab')==='s')tab(true)}catch(e){}
 </script>
