@@ -27,7 +27,7 @@ h1{margin:0;font-size:26px;line-height:1.2}
 .chip.live{border-color:var(--live);color:var(--live)}
 .chip.final{border-color:var(--win);color:var(--win);font-weight:bold}
 .seg{display:flex;border:1px solid var(--navy);border-radius:8px;overflow:hidden;margin:0 0 14px}
-.seg button{flex:1;font:inherit;font-size:14px;font-weight:bold;padding:8px 16px;border:0;background:transparent;color:var(--fg);cursor:pointer}
+.seg button{flex:1;font:inherit;font-size:14px;font-weight:bold;padding:8px 10px;border:0;background:transparent;color:var(--fg);cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--navy);color:var(--onacc,#fff)}
 .rule{background:var(--card);border-radius:10px;padding:12px 14px;margin:0 0 18px}
 .rule h3{margin:0 0 4px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
@@ -55,6 +55,16 @@ td.wl,th.wl{text-align:left;white-space:nowrap;padding-left:12px;padding-right:3
 .bar span{display:block;background:var(--navy)}
 .cnt{font-size:12px;color:var(--muted);grid-column:1/-1;margin-top:-4px}
 .note{color:var(--muted);font-size:13px;margin-top:24px;line-height:1.5}
+.wk{border:1px solid var(--bar);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:var(--card)}
+.wkh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px}
+.wkh b{font-size:15px}
+.wkl{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:5px 0;font-size:14px}
+.wkl+.wkl{border-top:1px solid var(--bar)}
+.pl{color:var(--muted);font-size:12px;font-weight:bold}
+.rec{color:var(--muted);font-size:12px;white-space:nowrap}
+.amt{font-weight:bold;white-space:nowrap;min-width:48px;text-align:right}
+.wk.live{border-style:dashed}
+.wk.live .amt{color:var(--muted);font-weight:normal}
 
 /* Rich themes, picked with the Theme button; Classic follows the phone's light/dark setting */
 :root:root[data-skin="bears"]{--bg:#0b162a;--fg:#f3f5f9;--muted:#9aa6bd;--navy:#c83803;--onacc:#ffffff;--zebra:#111f38;--rule:#c83803;--win:#7fd49b;--live:#f2a25c;--bar:#26365a;--card:#101d35;--hl:#f26a2a;color-scheme:dark}
@@ -92,7 +102,7 @@ html[data-skin^="t-"] body{background:radial-gradient(120% 60% at 50% 0%,var(--g
   <div class="top"><p class="eyebrow">NFLGROUP2026 Pick'em</p><button class="skin" id="skin" type="button" aria-label="Change color theme" aria-haspopup="dialog"><i id="skinDot"></i><span id="skinName">Classic</span></button></div>
   <h1 id="title">Weekly Standings</h1>
   <div class="meta" id="meta"><span class="chip">Loading…</span></div>
-  <div class="seg" role="group" aria-label="View"><button id="tabW" type="button" aria-pressed="true">This Week</button><button id="tabS" type="button" aria-pressed="false">Season</button></div>
+  <div class="seg" role="group" aria-label="View"><button id="tabW" type="button" aria-pressed="true">This Week</button><button id="tabS" type="button" aria-pressed="false">Season</button><button id="tabM" type="button" aria-pressed="false">Winners</button></div>
   <div class="rule" id="ruleW">
     <h3>Weekly Prize</h3>
     <p>Most wins takes the week. Points break ties. If wins and points are both tied, it's a dead heat and the prize is split.</p>
@@ -103,10 +113,16 @@ html[data-skin^="t-"] body{background:radial-gradient(120% 60% at 50% 0%,var(--g
     <p>Most total points for the season wins. Ties split the prize.</p>
     <div class="pills"><span class="pill"><b>1st</b>$550</span><span class="pill"><b>2nd</b>$450</span><span class="pill"><b>3rd</b>$350</span><span class="pill"><b>4th</b>$250</span><span class="pill"><b>5th</b>$175</span><span class="pill"><b>6th</b>$100</span></div>
   </div>
+  <div class="rule" id="ruleM" hidden>
+    <h3>Prize Money So Far</h3>
+    <p>Weekly prizes paid to date: $90 for 1st and $40 for 2nd, with dead heats split. The season grand prize is paid after the last week and isn't included yet.</p>
+  </div>
   <div id="body"></div>
   <div id="season" hidden></div>
+  <div id="money" hidden></div>
   <p class="note" id="noteW">A missed pick counts as a loss once that game locks. Yahoo hides each game's picks until kickoff. This page refreshes every few minutes.</p>
   <p class="note" id="noteS" hidden>Season totals come from the Overview tab on Yahoo.</p>
+  <p class="note" id="noteM" hidden></p>
 </div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="Choose a theme"><div class="panel"><header><b>Choose a Theme</b><button class="x" id="sheetX" type="button">Done</button></header><div id="opts"></div></div></div>
 <script>
@@ -116,8 +132,10 @@ const OWN={"srm":"SubbaTennis","gmt":"Naga G Tennis","vdsaintsnation":"VD","kira
 const who=n=>{const o=OWN[String(n).toLowerCase().replace(/[^a-z0-9]/g,'')];return o?'<span class="who">'+esc(o)+'</span>':''};
 function fmt(iso){try{const d=new Date(iso),z={timeZone:'America/Chicago'};return d.toLocaleDateString('en-US',{...z,weekday:'short',month:'short',day:'numeric'})+' · '+d.toLocaleTimeString('en-US',{...z,hour:'numeric',minute:'2-digit'})+' CT'}catch(e){return iso}}
 const ORD=['1st','2nd','3rd','4th','5th','6th'];
-let WT='Weekly Standings',SEASON=false,WMETA='',SMETA='';
+let WT='Weekly Standings',VIEW='w',WMETA='',SMETA='',MMETA='',CUR=null,WINS=null;
+const usd=v=>'$'+(Number.isInteger(v)?v:v.toFixed(2));
 function render(d){
+  CUR=d;
   WT='Week '+d.week+' Standings';
   const dec=d.games.filter(g=>g.winner).length,tot=d.games.length;
   WMETA='<span class="chip '+(dec===tot?'final':'live')+'">'+(dec===tot?'Final':dec+' of '+tot+' Games Final')+'</span><span class="chip">Updated '+esc(fmt(d.updatedAt))+'</span>';
@@ -133,6 +151,7 @@ function render(d){
     const fc=g.winner?(g.winner===g.fav?'w':'l'):'',dc=g.winner?(g.winner===g.dog?'w':'l'):'';
     h+='<div class="g"><span class="t '+fc+'">'+esc(g.fav)+'</span><div class="bar"><span style="width:'+p+'%"></span></div><span class="t right '+dc+'">'+esc(g.dog)+'</span><span class="cnt">'+(n?esc(g.fav)+' '+g.favN+' · '+esc(g.dog)+' '+g.dogN:'Picks hidden until kickoff')+(g.winner?' · '+esc(g.winner)+' won':'')+'</span></div>';});
   $('#body').innerHTML=h+'</div>';
+  renderMoney();
   paint();
 }
 function renderSeason(o){
@@ -146,8 +165,29 @@ function renderSeason(o){
   $('#season').innerHTML=h+'</tbody></table>';
   paint();
 }
-function paint(){$('#title').textContent=SEASON?'Season Standings':WT;$('#meta').innerHTML=(SEASON?SMETA:WMETA)||'<span class="chip">Loading…</span>'}
-function tab(s){SEASON=s;['#body','#ruleW','#noteW'].forEach(x=>$(x).hidden=s);['#season','#ruleS','#noteS'].forEach(x=>$(x).hidden=!s);$('#tabW').setAttribute('aria-pressed',String(!s));$('#tabS').setAttribute('aria-pressed',String(s));paint();try{localStorage.setItem('pickemTab',s?'s':'w')}catch(e){}}
+function wkPrize(rows){const WP=[90,40],out=[];for(let i=0;i<rows.length&&i<WP.length;){let j=i;while(j+1<rows.length&&rows[j+1].L===rows[i].L&&rows[j+1].pts===rows[i].pts)j++;let s=0;for(let k=i;k<=j;k++)s+=WP[k]||0;const a=s/(j-i+1);for(let k=i;k<=j;k++)out.push({place:i+1,name:rows[k].name,L:rows[k].L,pts:rows[k].pts,amt:a,tie:j>i});i=j+1}return out}
+function renderMoney(){
+  const weeks=(WINS&&Array.isArray(WINS.weeks)?WINS.weeks.slice():[]).filter(w=>w&&Array.isArray(w.rows)).sort((a,b)=>a.week-b.week);
+  const done=new Set(weeks.map(w=>w.week)),tot={};let paid=0;
+  weeks.forEach(w=>{w.pz=wkPrize(w.rows);w.pz.forEach(p=>{const t=tot[p.name]||(tot[p.name]={name:p.name,amt:0,first:0,second:0});t.amt+=p.amt;paid+=p.amt;if(p.place===1)t.first++;else t.second++})});
+  let live=null;
+  if(CUR&&!done.has(CUR.week)){const dec=CUR.games.filter(g=>g.winner).length;if(dec>0)live={week:CUR.week,games:dec,tot:CUR.games.length,pz:wkPrize(CUR.rows)}}
+  const list=Object.values(tot).sort((a,b)=>b.amt-a.amt||b.first-a.first||a.name.localeCompare(b.name));
+  MMETA='<span class="chip">'+(weeks.length?weeks.length+' week'+(weeks.length>1?'s':'')+' paid':'No weeks paid yet')+'</span><span class="chip">'+usd(paid)+' paid out</span>'+(WINS&&WINS.updatedAt?'<span class="chip">Updated '+esc(fmt(WINS.updatedAt))+'</span>':'');
+  let h='<table><thead><tr><th>#</th><th>Team</th><th class="n">1st</th><th class="n">2nd</th><th class="n">Won</th></tr></thead><tbody>';
+  if(!list.length)h+='<tr><td colspan="5">No weekly prizes paid yet.</td></tr>';
+  list.forEach((t,i)=>{h+='<tr'+(i===0?' class="lead"':'')+'><td class="r">'+(i+1)+'</td><td>'+esc(t.name)+who(t.name)+'</td><td class="n">'+(t.first||'–')+'</td><td class="n">'+(t.second||'–')+'</td><td class="n">'+usd(t.amt)+'</td></tr>'});
+  h+='</tbody></table><h2>Week by Week</h2>';
+  const line=(p,g,lv)=>'<div class="wkl"><span class="pl">'+(p.place===1?'1st':'2nd')+'</span><span>'+esc(p.name)+(p.tie?' <span class="prize">tie</span>':'')+who(p.name)+'</span><span class="rec">'+(g!=null?(g-p.L)+'–'+p.L+' · ':'')+p.pts+' pts</span><span class="amt">'+usd(p.amt)+'</span></div>';
+  if(live)h+='<div class="wk live"><div class="wkh"><b>Week '+live.week+'</b><span class="chip live">Leading · '+live.games+' of '+live.tot+' final</span></div>'+live.pz.map(p=>line(p,live.games,true)).join('')+'</div>';
+  weeks.slice().reverse().forEach(w=>{h+='<div class="wk"><div class="wkh"><b>Week '+w.week+'</b><span class="chip final">Final</span></div>'+w.pz.map(p=>line(p,w.games)).join('')+'</div>'});
+  $('#money').innerHTML=h;
+  const last=CUR?CUR.week-1:(weeks.length?weeks[weeks.length-1].week:0),miss=[];for(let k=1;k<=last;k++)if(!done.has(k))miss.push(k);
+  const rng=a=>{const o=[];for(let i=0;i<a.length;){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;o.push(j>i?a[i]+'–'+a[j]:''+a[i]);i=j+1}return o.join(', ')};
+  $('#noteM').textContent=(miss.length?'Week'+(miss.length>1?'s ':' ')+rng(miss)+' not loaded yet, so the totals above are missing '+(miss.length>1?'those weeks':'that week')+'. ':'')+'Weekly results come from the group picks page on Yahoo.';
+}
+function paint(){$('#title').textContent=VIEW==='s'?'Season Standings':VIEW==='m'?'Winners & Money':WT;$('#meta').innerHTML=(VIEW==='s'?SMETA:VIEW==='m'?MMETA:WMETA)||'<span class="chip">Loading…</span>'}
+function tab(v){VIEW=v;const m={w:['#body','#ruleW','#noteW'],s:['#season','#ruleS','#noteS'],m:['#money','#ruleM','#noteM']};Object.entries(m).forEach(([k,xs])=>xs.forEach(x=>$(x).hidden=k!==v));[['w','#tabW'],['s','#tabS'],['m','#tabM']].forEach(([k,b])=>$(b).setAttribute('aria-pressed',String(k===v)));paint();try{localStorage.setItem('pickemTab',v)}catch(e){}}
 
 const TEAMS=[
 ['AFC East',[['buf','Bills','#00338D','#C60C30'],['mia','Dolphins','#005778','#FC4C02'],['ne','Patriots','#002244','#C60C30'],['nyj','Jets','#125740','#FFFFFF']]],
@@ -183,11 +223,11 @@ $('#skin').onclick=()=>{$('#sheet').hidden=false};
 $('#sheetX').onclick=()=>{$('#sheet').hidden=true};
 $('#sheet').onclick=e=>{if(e.target.id==='sheet')$('#sheet').hidden=true};
 try{setSkin(localStorage.getItem('pickemSkin')||'')}catch(e){setSkin('')}
-$('#tabW').onclick=()=>tab(false);$('#tabS').onclick=()=>tab(true);
-try{if(localStorage.getItem('pickemTab')==='s')tab(true)}catch(e){}
+$('#tabW').onclick=()=>tab('w');$('#tabS').onclick=()=>tab('s');$('#tabM').onclick=()=>tab('m');
+try{const t=localStorage.getItem('pickemTab');if(t==='s'||t==='m')tab(t)}catch(e){}
 </script>
 <script>
-async function load(){try{const r=await fetch('standings.json?t='+Date.now(),{cache:'no-store'});render(await r.json());fetch('overall.json?t='+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).then(renderSeason).catch(()=>{})}catch(e){$('#meta').innerHTML='<span class="chip">Could not load standings</span>'}}
+async function load(){try{const r=await fetch('standings.json?t='+Date.now(),{cache:'no-store'});render(await r.json());fetch('overall.json?t='+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).then(renderSeason).catch(()=>{});fetch('winnings.json?t='+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).then(w=>{if(w){WINS=w;renderMoney();paint()}}).catch(()=>{})}catch(e){$('#meta').innerHTML='<span class="chip">Could not load standings</span>'}}
 load();setInterval(load,180000);
 </script>
 </body>
