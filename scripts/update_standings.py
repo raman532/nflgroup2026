@@ -15,6 +15,7 @@ Exit codes: 0 ok / nothing to do, 1 a check failed (nothing written for that par
 import datetime as dt
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -28,7 +29,7 @@ ROOT = Path(os.environ.get("REPO_ROOT", Path(__file__).resolve().parent.parent))
 CT = ZoneInfo("America/Chicago")
 
 # The two table readers below are the same ones the Claude routine uses.
-JS_WEEKLY = r"""(()=>{const t=document.querySelector('table');if(!t)return 'NO_TABLE';const tr=[...t.rows];const n=tr[0].cells.length-2;const fav=[...tr[0].cells].slice(1,1+n).map(c=>c.innerText.trim()),dog=[...tr[2].cells].slice(1,1+n).map(c=>c.innerText.trim());const games=fav.map((f,i)=>({fav:f,dog:dog[i],winner:null,favN:0,dogN:0,hidden:0}));const issues=[];const cl=x=>x.innerText.trim().replace(/\s+/g,'');const dr=[...t.querySelectorAll('tr.data-row')].filter(r=>r.cells[0].querySelector('a'));dr.forEach(r=>[...r.cells].slice(1,1+n).forEach((x,i)=>{if(cl(x)==='--')games[i].hidden++;}));const rows=dr.map(r=>{const c=[...r.cells];let L=0,P=0,W=0,B=0,sumW=0;c.slice(1,1+n).forEach((x,i)=>{const s=cl(x);const m=s.match(/^(\w+)\((\d+)\)$/);const k=x.className.includes('incorrect')?'L':x.className.includes('correct')?'W':'P';const g=games[i];if(m){if(m[1]===g.fav)g.favN++;else g.dogN++;if(k!=='P'){const w=(k==='W')===(m[1]===g.fav)?g.fav:g.dog;if(g.winner&&g.winner!==w)issues.push('winner conflict '+g.fav);g.winner=w;}}if(s===''||(!m&&s!=='--')){B++;if(g.hidden===0)L++;else P++;}else if(k==='L')L++;else if(k==='W'){W++;sumW+=+m[2];}else P++;});const pts=+c[1+n].innerText.trim()||0;if(sumW!==pts)issues.push(c[0].innerText.trim()+' pts '+pts+' vs '+sumW);return {name:c[0].innerText.trim(),L,W,P,B,pts}});rows.sort((a,b)=>a.L-b.L||b.pts-a.pts);games.forEach(g=>{if(g.hidden>0){g.favN=0;g.dogN=0;}});const hs=[...document.querySelectorAll('h1,h2,h3,h4,.current,.selected')].map(e=>e.innerText.trim());const wi=hs.indexOf('Week');const wk=wi>=0?+hs[wi+1]:null;return JSON.stringify({week:wk,count:rows.length,issues,games,rows});})()"""
+JS_WEEKLY = r"""(()=>{const t=document.querySelector('table');if(!t)return 'NO_TABLE';const tr=[...t.rows];const n=tr[0].cells.length-2;const fav=[...tr[0].cells].slice(1,1+n).map(c=>c.innerText.trim()),dog=[...tr[2].cells].slice(1,1+n).map(c=>c.innerText.trim());const games=fav.map((f,i)=>({fav:f,dog:dog[i],winner:null,favN:0,dogN:0,hidden:0}));const issues=[];const cl=x=>x.innerText.trim().replace(/\s+/g,'');const dr=[...t.querySelectorAll('tr.data-row')].filter(r=>r.cells[0].querySelector('a'));dr.forEach(r=>[...r.cells].slice(1,1+n).forEach((x,i)=>{if(cl(x)==='--')games[i].hidden++;}));const rows=dr.map(r=>{const c=[...r.cells];let L=0,P=0,W=0,B=0,sumW=0;const pk=[];c.slice(1,1+n).forEach((x,i)=>{const s=cl(x);pk.push(s);const m=s.match(/^(\w+)\((\d+)\)$/);const k=x.className.includes('incorrect')?'L':x.className.includes('correct')?'W':'P';const g=games[i];if(m){if(m[1]===g.fav)g.favN++;else g.dogN++;if(k!=='P'){const w=(k==='W')===(m[1]===g.fav)?g.fav:g.dog;if(g.winner&&g.winner!==w)issues.push('winner conflict '+g.fav);g.winner=w;}}if(s===''||(!m&&s!=='--')){B++;if(g.hidden===0)L++;else P++;}else if(k==='L')L++;else if(k==='W'){W++;sumW+=+m[2];}else P++;});const pts=+c[1+n].innerText.trim()||0;if(sumW!==pts)issues.push(c[0].innerText.trim()+' pts '+pts+' vs '+sumW);return {name:c[0].innerText.trim(),L,W,P,B,pts,pk}});rows.sort((a,b)=>a.L-b.L||b.pts-a.pts);games.forEach(g=>{if(g.hidden>0){g.favN=0;g.dogN=0;}});const hs=[...document.querySelectorAll('h1,h2,h3,h4,.current,.selected')].map(e=>e.innerText.trim());const wi=hs.indexOf('Week');const wk=wi>=0?+hs[wi+1]:null;return JSON.stringify({week:wk,count:rows.length,issues,games,rows});})()"""
 
 JS_SEASON = r"""(()=>{const t=document.querySelector('table#top-50');if(!t)return 'NO_TABLE';const issues=[];const rows=[...t.rows].slice(1).filter(r=>r.cells.length>=4).map(r=>{const c=[...r.cells].map(x=>x.innerText.trim().replace(/\s+/g,' '));const m=c[3].match(/^(\d+)-(\d+)$/);if(!m)issues.push('bad W-L '+c[1]);return {rank:+c[0],name:c[1],pts:+c[2],W:m?+m[1]:0,L:m?+m[2]:0}});const g=new Set(rows.map(r=>r.W+r.L));if(g.size!==1)issues.push('games differ '+[...g].join(','));rows.forEach((r,i)=>{if(!Number.isFinite(r.pts)||!r.rank)issues.push('bad row '+r.name);if(i&&r.pts>rows[i-1].pts)issues.push('order '+r.name)});const my=document.querySelector('table#my-standings');const avgRow=my&&[...my.rows].find(r=>/Group Average/.test(r.innerText));const avg=avgRow?parseFloat(avgRow.cells[avgRow.cells.length-1].innerText):null;const calc=rows.length?Math.round(10*rows.reduce((a,r)=>a+r.pts,0)/rows.length)/10:0;if(avg!==null&&Math.abs(avg-calc)>0.051)issues.push('avg '+avg+' vs '+calc);return JSON.stringify({count:rows.length,games:[...g][0],avg,calc,issues,rows})})()"""
 
@@ -114,10 +115,27 @@ def season_gate(s):
     return errs + s["issues"]
 
 
+PICK = re.compile(r"^(\w+)\((\d+)\)$")
+
+
+def open_picks(w, row):
+    """Each entry's pick for every game that has locked (picks visible) but has no
+    winner yet: [game index, team, points], team "" for a blank pick. The page
+    uses these to show who takes the weekly prizes under each remaining outcome."""
+    pk = row.get("pk") or []
+    out = []
+    for i, g in enumerate(w["games"]):
+        if g["winner"] or g.get("hidden", 0) > 0 or i >= len(pk):
+            continue
+        m = PICK.match(pk[i])
+        out.append([i, m[1], int(m[2])] if m else [i, "", 0])
+    return out
+
+
 def build_data(w, now):
     return {"week": w["week"], "updatedAt": now,
             "games": [{k: g[k] for k in ("fav", "dog", "winner", "favN", "dogN")} for g in w["games"]],
-            "rows": [{k: r[k] for k in ("name", "L", "pts", "P")} for r in w["rows"]]}
+            "rows": [dict({k: r[k] for k in ("name", "L", "pts", "P")}, op=open_picks(w, r)) for r in w["rows"]]}
 
 
 def merge_season(w, s, prev, now):
@@ -143,9 +161,30 @@ def merge_season(w, s, prev, now):
         rows = [dict(name=r["name"], pts=r["pts"], W=r["W"], L=r["L"], yr=r["rank"]) for r in s["rows"]]
         label = f"Week {wk} in progress (Yahoo)"
     rows.sort(key=lambda r: (-r["pts"], r["yr"]))
-    out = [dict(rank=i + 1, name=r["name"], pts=r["pts"], W=r["W"], L=r["L"]) for i, r in enumerate(rows)]
-    return {"label": label, "week": wk, "baseGames": base, "yahooGames": G,
-            "games": base + D if G in (base, base + D) else G, "updatedAt": now, "rows": out}
+    # Rank at the end of last week, for the movement arrows ("pr"). While Yahoo's
+    # table has not yet taken in this week, its order is exactly that. Once it
+    # has, keep what was saved earlier this week. Before any game of the week is
+    # decided, keep showing last week's movement if it was saved.
+    prev_pr = {r["name"]: r["pr"] for r in prev.get("rows", []) if "pr" in r}
+    yahoo_pr = {r["name"]: i + 1 for i, r in enumerate(sorted(s["rows"], key=lambda r: (-r["pts"], r["rank"])))}
+    pr, pr_week = None, None
+    if G == base and D == 0 and prev_pr and prev.get("prWeek") == wk - 1:
+        pr, pr_week = prev_pr, wk - 1
+    elif G == base:
+        pr, pr_week = yahoo_pr, wk
+    elif prev.get("week") == wk and prev_pr:
+        pr, pr_week = prev_pr, prev.get("prWeek", wk)
+    out = []
+    for i, r in enumerate(rows):
+        o = dict(rank=i + 1, name=r["name"], pts=r["pts"], W=r["W"], L=r["L"])
+        if pr and r["name"] in pr:
+            o["pr"] = pr[r["name"]]
+        out.append(o)
+    res = {"label": label, "week": wk, "baseGames": base, "yahooGames": G,
+           "games": base + D if G in (base, base + D) else G, "updatedAt": now, "rows": out}
+    if pr:
+        res["prWeek"] = pr_week
+    return res
 
 
 def build_winnings(data, prev):
@@ -231,7 +270,52 @@ def main():
     return 1 if problems else 0
 
 
+def cli(argv):
+    """Helpers so the Claude routine runs exactly this code:
+      --js weekly|season         print the table reader to run in the browser
+      --build OUTDIR WEEKLY_RAW SEASON_RAW|- PREV_OVERALL|- PREV_WINNINGS|-
+                                 write DATA.json, SEASON.json (if the season table
+                                 passed) and WINNINGS.json (if the week is final)"""
+    if argv[0] == "--js":
+        print({"weekly": JS_WEEKLY, "season": JS_SEASON}[argv[1]])
+        return 0
+    out, wf, sf, pf, wnf = Path(argv[1]), argv[2], argv[3], argv[4], argv[5]
+    rd = lambda f: {} if f == "-" else json.loads(Path(f).read_text(encoding="utf-8"))
+    w = rd(wf)
+    errs = weekly_gate(w)
+    if errs:
+        raise CheckFailed("; ".join(map(str, errs)))
+    now = dt.datetime.now(CT).replace(microsecond=0).isoformat()
+    data = build_data(w, now)
+    (out / "DATA.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    made = ["DATA.json"]
+    rc = 0
+    if sf != "-":
+        try:
+            s = rd(sf)
+            errs = season_gate(s)
+            if errs:
+                raise CheckFailed("; ".join(map(str, errs)))
+            season = merge_season(w, s, rd(pf), now)
+            (out / "SEASON.json").write_text(json.dumps(season, ensure_ascii=False), encoding="utf-8")
+            made.append("SEASON.json (" + season["label"] + ")")
+        except CheckFailed as e:
+            print(f"SEASON FAILED: {e}")
+            rc = 3
+    if data["games"] and all(g["winner"] for g in data["games"]):
+        (out / "WINNINGS.json").write_text(json.dumps(build_winnings(data, rd(wnf)), ensure_ascii=False), encoding="utf-8")
+        made.append("WINNINGS.json")
+    print("Wrote: " + ", ".join(made))
+    return rc
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("--js", "--build"):
+        try:
+            sys.exit(cli(sys.argv[1:]))
+        except CheckFailed as e:
+            print(f"CHECK FAILED, nothing written: {e}")
+            sys.exit(1)
     try:
         sys.exit(main())
     except SignInNeeded as e:

@@ -95,14 +95,36 @@ html[data-skin^="t-"] body{background:radial-gradient(120% 60% at 50% 0%,var(--g
 .opt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .opt[aria-pressed="true"]{border-color:var(--navy);box-shadow:0 0 0 1px var(--navy) inset;font-weight:bold}
 .dot{flex:none;width:18px;height:18px;border-radius:50%;border:1px solid rgba(127,127,127,.5)}
+
+/* My team, what it takes, movement */
+.tb{display:flex;gap:6px;min-width:0}
+#meName{max-width:120px;overflow:hidden;text-overflow:ellipsis}
+tbody tr.mine td{background:color-mix(in srgb,var(--navy) 18%,var(--bg))}
+tbody tr.mine td:first-child{box-shadow:inset 4px 0 0 var(--navy)}
+.me{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--navy);border-radius:10px;padding:10px 12px;margin:0 0 14px;background:var(--card)}
+.me .st{font-size:18px;line-height:1.2;color:var(--navy)}
+.me b{display:block;font-size:15px}
+.me small{display:block;color:var(--muted);font-size:13px;margin-top:2px;line-height:1.4}
+.me small.k{color:var(--fg)}
+.mv{display:inline-block;font-size:11px;font-weight:bold;margin-left:4px}
+.mv.up{color:var(--win)}.mv.dn{color:#d9534f}
+td.r{white-space:nowrap}
+.sub{margin:-2px 0 10px;color:var(--muted);font-size:13px;line-height:1.4}
+.wkl.mine{font-weight:bold}
+.mel{font-size:13px;color:var(--fg);padding:6px 0 0;border-top:1px solid var(--bar);margin-top:2px}
+.mel b{color:var(--navy)}
+#meQ{width:100%;font:inherit;font-size:15px;padding:8px 10px;border-radius:10px;border:1px solid var(--bar);background:var(--card);color:var(--fg);margin:0 0 10px}
+.opt small{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt div{min-width:0}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><p class="eyebrow">NFLGROUP2026 Pick'em</p><button class="skin" id="skin" type="button" aria-label="Change color theme" aria-haspopup="dialog"><i id="skinDot"></i><span id="skinName">Classic</span></button></div>
+  <div class="top"><p class="eyebrow">NFLGROUP2026 Pick'em</p><div class="tb"><button class="skin" id="meBtn" type="button" aria-label="Choose your team" aria-haspopup="dialog">★ <span id="meName">My Team</span></button><button class="skin" id="skin" type="button" aria-label="Change color theme" aria-haspopup="dialog"><i id="skinDot"></i><span id="skinName">Classic</span></button></div></div>
   <h1 id="title">Weekly Standings</h1>
   <div class="meta" id="meta"><span class="chip">Loading…</span></div>
   <div class="seg" role="group" aria-label="View"><button id="tabW" type="button" aria-pressed="true">This Week</button><button id="tabS" type="button" aria-pressed="false">Season</button><button id="tabM" type="button" aria-pressed="false">Winners</button></div>
+  <div id="me" class="me" hidden></div>
   <div class="rule" id="ruleW">
     <h3>Weekly Prize</h3>
     <p>Most wins takes the week. Points break ties. If wins and points are both tied, it's a dead heat and the prize is split.</p>
@@ -124,6 +146,7 @@ html[data-skin^="t-"] body{background:radial-gradient(120% 60% at 50% 0%,var(--g
   <p class="note" id="noteS" hidden>Season totals come from the Overview tab on Yahoo.</p>
   <p class="note" id="noteM" hidden></p>
 </div>
+<div class="sheet" id="meSheet" hidden role="dialog" aria-modal="true" aria-label="Choose your team"><div class="panel"><header><b>Choose Your Team</b><button class="x" id="meX" type="button">Done</button></header><input id="meQ" type="search" placeholder="Search team or owner" aria-label="Search team or owner" autocomplete="off"><div class="opts" id="meOpts"></div></div></div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="Choose a theme"><div class="panel"><header><b>Choose a Theme</b><button class="x" id="sheetX" type="button">Done</button></header><div id="opts"></div></div></div>
 <script>
 const $=s=>document.querySelector(s);
@@ -132,7 +155,10 @@ const OWN={"srm":"SubbaTennis","gmt":"Naga G Tennis","vdsaintsnation":"VD","kira
 const who=n=>{const o=OWN[String(n).toLowerCase().replace(/[^a-z0-9]/g,'')];return o?'<span class="who">'+esc(o)+'</span>':''};
 function fmt(iso){try{const d=new Date(iso),z={timeZone:'America/Chicago'};return d.toLocaleDateString('en-US',{...z,weekday:'short',month:'short',day:'numeric'})+' · '+d.toLocaleTimeString('en-US',{...z,hour:'numeric',minute:'2-digit'})+' CT'}catch(e){return iso}}
 const ORD=['1st','2nd','3rd','4th','5th','6th'];
-let WT='Weekly Standings',VIEW='w',WMETA='',SMETA='',MMETA='',CUR=null,WINS=null;
+let WT='Weekly Standings',VIEW='w',WMETA='',SMETA='',MMETA='',CUR=null,WINS=null,SEAS=null,SAMT=[],MTOT={},ME=null;
+try{ME=localStorage.getItem('pickemMe')||null}catch(e){}
+const isMe=n=>ME!==null&&n===ME;
+const plural=(n,w)=>n+' '+w+(n===1?'':(w==='loss'?'es':'s'));
 const usd=v=>'$'+(Number.isInteger(v)?v:v.toFixed(2));
 function render(d){
   CUR=d;
@@ -143,10 +169,11 @@ function render(d){
   if(dec>0)for(let i=0;i<d.rows.length;){let j=i;while(j+1<d.rows.length&&d.rows[j+1].L===d.rows[i].L&&d.rows[j+1].pts===d.rows[i].pts)j++;if(i<WP.length){let s=0;for(let k=i;k<=j;k++)s+=WP[k]||0;for(let k=i;k<=j;k++){wamt[k]=s/(j-i+1);wtie[k]=j>i}}i=j+1}
   const wmoney=v=>'$'+(Number.isInteger(v)?v:v.toFixed(2));
   let prev=null,h='<table><thead><tr><th>#</th><th>Team</th><th class="n">Losses</th><th class="n">Points</th><th class="n">Left</th></tr></thead><tbody>';
-  d.rows.forEach((r,i)=>{const c=[];if(prev!==null&&r.L!==prev)c.push('sep');if(i===0)c.push('lead');prev=r.L;
+  d.rows.forEach((r,i)=>{const c=[];if(prev!==null&&r.L!==prev)c.push('sep');if(i===0)c.push('lead');if(isMe(r.name))c.push('mine');prev=r.L;
     const tag=wamt[i]?'<span class="prize">'+wmoney(wamt[i])+(wtie[i]?' · tie':'')+'</span>':'';
     h+='<tr class="'+c.join(' ')+'"><td class="r">'+(i+1)+'</td><td>'+esc(r.name)+tag+who(r.name)+'</td><td class="n">'+r.L+'</td><td class="n">'+r.pts+'</td><td class="n">'+r.P+'</td></tr>';});
   h+='</tbody></table><h2>Pick Splits</h2><div class="games">';
+  h=wit(d)+h;
   d.games.forEach(g=>{const n=g.favN+g.dogN,p=n?Math.round(100*g.favN/n):0;
     const fc=g.winner?(g.winner===g.fav?'w':'l'):'',dc=g.winner?(g.winner===g.dog?'w':'l'):'';
     h+='<div class="g"><span class="t '+fc+'">'+esc(g.fav)+'</span><div class="bar"><span style="width:'+p+'%"></span></div><span class="t right '+dc+'">'+esc(g.dog)+'</span><span class="cnt">'+(n?esc(g.fav)+' '+g.favN+' · '+esc(g.dog)+' '+g.dogN:'Picks hidden until kickoff')+(g.winner?' · '+esc(g.winner)+' won':'')+'</span></div>';});
@@ -156,13 +183,16 @@ function render(d){
 }
 function renderSeason(o){
   if(!o||!Array.isArray(o.rows))return;
+  SEAS=o;
   SMETA='<span class="chip">'+esc(o.label||'')+'</span>'+(o.updatedAt?'<span class="chip">Updated '+esc(fmt(o.updatedAt))+'</span>':'');
   let h='<table><thead><tr><th>#</th><th>Team</th><th class="wl">W–L</th><th class="n">Points</th></tr></thead><tbody>';
   const PZ=[550,450,350,250,175,100],amt=[],tie=[];
   for(let i=0;i<o.rows.length;){let j=i;while(j+1<o.rows.length&&o.rows[j+1].pts===o.rows[i].pts)j++;if(i<PZ.length){let s=0;for(let k=i;k<=j;k++)s+=PZ[k]||0;for(let k=i;k<=j;k++){amt[k]=s/(j-i+1);tie[k]=j>i}}i=j+1}
   const money=v=>'$'+(Number.isInteger(v)?v:v.toFixed(2));
-  o.rows.forEach((r,i)=>{const tg=amt[i]?'<span class="prize">'+money(amt[i])+(tie[i]?' · tie':'')+'</span>':'';h+='<tr'+(i===0?' class="lead"':'')+(i===amt.length?' class="sep"':'')+'><td class="r">'+r.rank+'</td><td>'+esc(r.name)+tg+who(r.name)+'</td><td class="wl">'+r.W+'–'+r.L+'</td><td class="n">'+r.pts+'</td></tr>'});
+  SAMT=amt;
+  o.rows.forEach((r,i)=>{const tg=amt[i]?'<span class="prize">'+money(amt[i])+(tie[i]?' · tie':'')+'</span>':'';const cl=[];if(i===0)cl.push('lead');if(i===amt.length)cl.push('sep');if(isMe(r.name))cl.push('mine');h+='<tr class="'+cl.join(' ')+'"><td class="r">'+r.rank+mv(r)+'</td><td>'+esc(r.name)+tg+who(r.name)+'</td><td class="wl">'+r.W+'–'+r.L+'</td><td class="n">'+r.pts+'</td></tr>'});
   $('#season').innerHTML=h+'</tbody></table>';
+  $('#noteS').textContent='Season totals come from the Overview tab on Yahoo.'+(o.prWeek&&o.rows.some(r=>r.pr)?' Arrows (▲▼) show places gained or lost during Week '+o.prWeek+'.':'');
   paint();
 }
 function wkPrize(rows){const WP=[90,40],out=[];for(let i=0;i<rows.length&&i<WP.length;){let j=i;while(j+1<rows.length&&rows[j+1].L===rows[i].L&&rows[j+1].pts===rows[i].pts)j++;let s=0;for(let k=i;k<=j;k++)s+=WP[k]||0;const a=s/(j-i+1);for(let k=i;k<=j;k++)out.push({place:i+1,name:rows[k].name,L:rows[k].L,pts:rows[k].pts,amt:a,tie:j>i});i=j+1}return out}
@@ -172,11 +202,12 @@ function renderMoney(){
   weeks.forEach(w=>{w.pz=wkPrize(w.rows);w.pz.forEach(p=>{const t=tot[p.name]||(tot[p.name]={name:p.name,amt:0,first:0,second:0});t.amt+=p.amt;paid+=p.amt;if(p.place===1)t.first++;else t.second++})});
   let live=null;
   if(CUR&&!done.has(CUR.week)){const dec=CUR.games.filter(g=>g.winner).length;if(dec>0)live={week:CUR.week,games:dec,tot:CUR.games.length,pz:wkPrize(CUR.rows)}}
+  MTOT=tot;
   const list=Object.values(tot).sort((a,b)=>b.amt-a.amt||b.first-a.first||a.name.localeCompare(b.name));
   MMETA='<span class="chip">'+(weeks.length?weeks.length+' week'+(weeks.length>1?'s':'')+' paid':'No weeks paid yet')+'</span><span class="chip">'+usd(paid)+' paid out</span>'+(WINS&&WINS.updatedAt?'<span class="chip">Updated '+esc(fmt(WINS.updatedAt))+'</span>':'');
   let h='<table><thead><tr><th>#</th><th>Team</th><th class="n">1st</th><th class="n">2nd</th><th class="n">Won</th></tr></thead><tbody>';
   if(!list.length)h+='<tr><td colspan="5">No weekly prizes paid yet.</td></tr>';
-  list.forEach((t,i)=>{h+='<tr'+(i===0?' class="lead"':'')+'><td class="r">'+(i+1)+'</td><td>'+esc(t.name)+who(t.name)+'</td><td class="n">'+(t.first||'–')+'</td><td class="n">'+(t.second||'–')+'</td><td class="n">'+usd(t.amt)+'</td></tr>'});
+  list.forEach((t,i)=>{const cl=[];if(i===0)cl.push('lead');if(isMe(t.name))cl.push('mine');h+='<tr class="'+cl.join(' ')+'"><td class="r">'+(i+1)+'</td><td>'+esc(t.name)+who(t.name)+'</td><td class="n">'+(t.first||'–')+'</td><td class="n">'+(t.second||'–')+'</td><td class="n">'+usd(t.amt)+'</td></tr>'});
   h+='</tbody></table><h2>Week by Week</h2>';
   const line=(p,g,lv)=>'<div class="wkl"><span class="pl">'+(p.place===1?'1st':'2nd')+'</span><span>'+esc(p.name)+(p.tie?' <span class="prize">tie</span>':'')+who(p.name)+'</span><span class="rec">'+(g!=null?(g-p.L)+'–'+p.L+' · ':'')+p.pts+' pts</span><span class="amt">'+usd(p.amt)+'</span></div>';
   if(live)h+='<div class="wk live"><div class="wkh"><b>Week '+live.week+'</b><span class="chip live">Leading · '+live.games+' of '+live.tot+' final</span></div>'+live.pz.map(p=>line(p,live.games,true)).join('')+'</div>';
@@ -186,7 +217,49 @@ function renderMoney(){
   const rng=a=>{const o=[];for(let i=0;i<a.length;){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;o.push(j>i?a[i]+'–'+a[j]:''+a[i]);i=j+1}return o.join(', ')};
   $('#noteM').textContent=(miss.length?'Week'+(miss.length>1?'s ':' ')+rng(miss)+' not loaded yet, so the totals above are missing '+(miss.length>1?'those weeks':'that week')+'. ':'')+'Weekly results come from the group picks page on Yahoo.';
 }
-function paint(){$('#title').textContent=VIEW==='s'?'Season Standings':VIEW==='m'?'Winners & Money':WT;$('#meta').innerHTML=(VIEW==='s'?SMETA:VIEW==='m'?MMETA:WMETA)||'<span class="chip">Loading…</span>'}
+function paint(){$('#title').textContent=VIEW==='s'?'Season Standings':VIEW==='m'?'Winners & Money':WT;$('#meta').innerHTML=(VIEW==='s'?SMETA:VIEW==='m'?MMETA:WMETA)||'<span class="chip">Loading…</span>';const mc=meCard();$('#me').innerHTML=mc;$('#me').hidden=!mc}
+function mv(r){if(!r.pr)return '';const k=r.pr-r.rank;return k>0?'<span class="mv up" title="Up '+k+'">▲'+k+'</span>':k<0?'<span class="mv dn" title="Down '+(-k)+'">▼'+(-k)+'</span>':''}
+const posOf=(rows,f)=>{const i=rows.findIndex(f);return i<0?-1:rows.findIndex(x=>x.L===rows[i].L&&x.pts===rows[i].pts)+1};
+function behind(r,t){return r.L>t.L?plural(r.L-t.L,'loss')+' behind':r.pts<t.pts?(t.pts-r.pts)+' pts behind on the tiebreak':'level'}
+function wit(d){
+  const und=d.games.map((g,i)=>g.winner?-1:i).filter(i=>i>=0);
+  if(!und.length||und.length>3||!d.games.some(g=>g.winner))return '';
+  const vis=new Set();d.rows.forEach(r=>(r.op||[]).forEach(x=>vis.add(x[0])));
+  if(!und.every(i=>vis.has(i)))return '';
+  const tot=d.games.length;let h='<h2 style="margin-top:4px">What It Takes</h2><p class="sub">'+(und.length===1?'One game left':und.length+' games left')+'. Who takes the weekly prizes under each result (ties in a game not shown):</p>';
+  for(let m=0;m<(1<<und.length);m++){
+    const win={};und.forEach((gi,b)=>win[gi]=(m>>b)&1?d.games[gi].dog:d.games[gi].fav);
+    const rows=d.rows.map(r=>{let L=r.L,pts=r.pts;(r.op||[]).forEach(([gi,t,p])=>{if(!(gi in win)||!t)return;if(t===win[gi])pts+=p;else L++});return {name:r.name,L,pts}}).sort((a,b)=>a.L-b.L||b.pts-a.pts);
+    const lab=und.map(gi=>win[gi]);
+    h+='<div class="wk"><div class="wkh"><b>If '+esc(lab.join(' & '))+' win'+(lab.length===1?'s':'')+'</b></div>';
+    wkPrize(rows).forEach(p=>{h+='<div class="wkl'+(isMe(p.name)?' mine':'')+'"><span class="pl">'+(p.place===1?'1st':'2nd')+'</span><span>'+esc(p.name)+(p.tie?' <span class="prize">tie</span>':'')+who(p.name)+'</span><span class="rec">'+(tot-p.L)+'–'+p.L+' · '+p.pts+' pts</span><span class="amt">'+usd(p.amt)+'</span></div>'});
+    if(ME){const pos=posOf(rows,x=>x.name===ME);if(pos>0&&!wkPrize(rows).some(p=>p.name===ME)){const r=rows.find(x=>x.name===ME);h+='<div class="mel"><b>★ '+esc(ME)+'</b> finishes #'+pos+', '+behind(r,rows[1])+' 2nd</div>'}}
+    h+='</div>';
+  }
+  return h+'<h2>Standings</h2>';
+}
+function meCard(){
+  if(!ME)return '';
+  let a='',b='';
+  if(VIEW==='w'&&CUR){const rows=CUR.rows,r=rows.find(x=>x.name===ME);if(!r)return '';
+    const pos=posOf(rows,x=>x.name===ME),tied=rows.filter(x=>x.L===r.L&&x.pts===r.pts).length>1,dec=CUR.games.filter(g=>g.winner).length;
+    a='#'+pos+(tied?' (tied)':'')+' of '+rows.length+' · '+plural(r.L,'loss')+' · '+r.pts+' pts'+(r.P?' · '+r.P+' left':'');
+    const pz=dec?wkPrize(rows).find(p=>p.name===ME):null;
+    b=!dec?'No games final yet this week.':pz?(pz.place===1?'Leading the week':'In 2nd place')+' · '+usd(pz.amt)+(pz.tie?' (shared)':''):behind(r,rows[0])+' 1st · '+behind(r,rows[1])+' 2nd ($40)';}
+  else if(VIEW==='s'&&SEAS){const rows=SEAS.rows,i=rows.findIndex(x=>x.name===ME);if(i<0)return '';const r=rows[i];
+    const pos=rows.findIndex(x=>x.pts===r.pts)+1;
+    a='#'+pos+' of '+rows.length+' · '+r.pts+' pts · '+r.W+'–'+r.L+(r.pr&&r.pr!==r.rank?' · '+(r.pr>r.rank?'up ':'down ')+Math.abs(r.pr-r.rank)+' this week':'');
+    b=(pos===1?(rows.find(x=>x.pts<r.pts)?'Leading by '+(r.pts-rows.find(x=>x.pts<r.pts).pts)+' pts':'Leading'):(rows[0].pts-r.pts)+' pts behind 1st')+(SAMT[i]?' · in the money ('+usd(SAMT[i])+')':rows[5]?' · '+(rows[5].pts-r.pts)+' pts behind 6th (last paid place)':'');}
+  else if(VIEW==='m'){const t=MTOT[ME];a=t?usd(t.amt)+' won so far':'No weekly prizes yet';b=t?(t.first?t.first+'× 1st':'')+(t.first&&t.second?' · ':'')+(t.second?t.second+'× 2nd':''):'';}
+  else return '';
+  return '<span class="st">★</span><div><b>'+esc(ME)+'</b><small class="k">'+esc(a)+'</small>'+(b?'<small>'+esc(b)+'</small>':'')+'</div>';
+}
+function setMe(n){ME=n||null;try{ME?localStorage.setItem('pickemMe',ME):localStorage.removeItem('pickemMe')}catch(e){}
+  $('#meName').textContent=ME||'My Team';if(CUR)render(CUR);else renderMoney();if(SEAS)renderSeason(SEAS);paint();meList()}
+function meList(){const q=($('#meQ').value||'').toLowerCase();const src=(CUR&&CUR.rows)||(SEAS&&SEAS.rows)||[];
+  const names=src.map(r=>r.name).sort((x,y)=>x.localeCompare(y,undefined,{sensitivity:'base'}));
+  const own=n=>OWN[String(n).toLowerCase().replace(/[^a-z0-9]/g,'')]||'';
+  $('#meOpts').innerHTML=(q?'':'<button class="opt" type="button" data-n="" aria-pressed="'+String(!ME)+'"><div><span>Nobody</span><small>No highlight</small></div></button>')+names.filter(n=>!q||n.toLowerCase().includes(q)||own(n).toLowerCase().includes(q)).map(n=>'<button class="opt" type="button" data-n="'+esc(n)+'" aria-pressed="'+String(n===ME)+'"><div><span>'+esc(n)+'</span><small>'+esc(own(n))+'</small></div></button>').join('')}
 function tab(v){VIEW=v;const m={w:['#body','#ruleW','#noteW'],s:['#season','#ruleS','#noteS'],m:['#money','#ruleM','#noteM']};Object.entries(m).forEach(([k,xs])=>xs.forEach(x=>$(x).hidden=k!==v));[['w','#tabW'],['s','#tabS'],['m','#tabM']].forEach(([k,b])=>$(b).setAttribute('aria-pressed',String(k===v)));paint();try{localStorage.setItem('pickemTab',v)}catch(e){}}
 
 const TEAMS=[
@@ -222,6 +295,11 @@ $('#opts').onclick=e=>{const b=e.target.closest('.opt');if(b)setSkin(b.dataset.k
 $('#skin').onclick=()=>{$('#sheet').hidden=false};
 $('#sheetX').onclick=()=>{$('#sheet').hidden=true};
 $('#sheet').onclick=e=>{if(e.target.id==='sheet')$('#sheet').hidden=true};
+$('#meBtn').onclick=()=>{$('#meQ').value='';meList();$('#meSheet').hidden=false};
+$('#meX').onclick=()=>{$('#meSheet').hidden=true};
+$('#meSheet').onclick=e=>{if(e.target.id==='meSheet'){$('#meSheet').hidden=true;return}const b=e.target.closest('#meOpts .opt');if(b){setMe(b.dataset.n);$('#meSheet').hidden=true}};
+$('#meQ').oninput=meList;
+$('#meName').textContent=ME||'My Team';
 try{setSkin(localStorage.getItem('pickemSkin')||'')}catch(e){setSkin('')}
 $('#tabW').onclick=()=>tab('w');$('#tabS').onclick=()=>tab('s');$('#tabM').onclick=()=>tab('m');
 try{const t=localStorage.getItem('pickemTab');if(t==='s'||t==='m')tab(t)}catch(e){}
