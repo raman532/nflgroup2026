@@ -1,0 +1,242 @@
+"""Pull NFLGROUP2026 pick'em standings from Yahoo and update the site's JSON files.
+
+Runs headless (GitHub Actions) with a signed-in Yahoo session supplied as cookies
+in the YAHOO_COOKIES environment variable. It never changes anything on Yahoo:
+it only opens two read-only pages and reads their tables.
+
+Writes (in the repo root, only when the data actually changed):
+  standings.json  this week's table
+  overall.json    season table (Yahoo's season totals + this week so far)
+  winnings.json   weekly results record, once every game of the week is final
+
+Exit codes: 0 ok / nothing to do, 1 a check failed (nothing written for that part),
+2 Yahoo sign-in needed (cookies expired).
+"""
+import datetime as dt
+import json
+import os
+import sys
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+GROUP = os.environ.get("YAHOO_GROUP_ID", "4668")
+GROUP_URL = os.environ.get("GROUP_PICKS_URL", f"https://football.fantasysports.yahoo.com/pickem/{GROUP}/grouppicks")
+OVERVIEW_URL = os.environ.get("OVERVIEW_URL", f"https://football.fantasysports.yahoo.com/pickem/{GROUP}")
+EXPECTED = int(os.environ.get("EXPECTED_ENTRIES", "43"))
+LAST_DAY = dt.date.fromisoformat(os.environ.get("LAST_DAY", "2027-01-10"))
+ROOT = Path(os.environ.get("REPO_ROOT", Path(__file__).resolve().parent.parent))
+CT = ZoneInfo("America/Chicago")
+
+# The two table readers below are the same ones the Claude routine uses.
+JS_WEEKLY = r"""(()=>{const t=document.querySelector('table');if(!t)return 'NO_TABLE';const tr=[...t.rows];const n=tr[0].cells.length-2;const fav=[...tr[0].cells].slice(1,1+n).map(c=>c.innerText.trim()),dog=[...tr[2].cells].slice(1,1+n).map(c=>c.innerText.trim());const games=fav.map((f,i)=>({fav:f,dog:dog[i],winner:null,favN:0,dogN:0,hidden:0}));const issues=[];const cl=x=>x.innerText.trim().replace(/\s+/g,'');const dr=[...t.querySelectorAll('tr.data-row')].filter(r=>r.cells[0].querySelector('a'));dr.forEach(r=>[...r.cells].slice(1,1+n).forEach((x,i)=>{if(cl(x)==='--')games[i].hidden++;}));const rows=dr.map(r=>{const c=[...r.cells];let L=0,P=0,W=0,B=0,sumW=0;c.slice(1,1+n).forEach((x,i)=>{const s=cl(x);const m=s.match(/^(\w+)\((\d+)\)$/);const k=x.className.includes('incorrect')?'L':x.className.includes('correct')?'W':'P';const g=games[i];if(m){if(m[1]===g.fav)g.favN++;else g.dogN++;if(k!=='P'){const w=(k==='W')===(m[1]===g.fav)?g.fav:g.dog;if(g.winner&&g.winner!==w)issues.push('winner conflict '+g.fav);g.winner=w;}}if(s===''||(!m&&s!=='--')){B++;if(g.hidden===0)L++;else P++;}else if(k==='L')L++;else if(k==='W'){W++;sumW+=+m[2];}else P++;});const pts=+c[1+n].innerText.trim()||0;if(sumW!==pts)issues.push(c[0].innerText.trim()+' pts '+pts+' vs '+sumW);return {name:c[0].innerText.trim(),L,W,P,B,pts}});rows.sort((a,b)=>a.L-b.L||b.pts-a.pts);games.forEach(g=>{if(g.hidden>0){g.favN=0;g.dogN=0;}});const hs=[...document.querySelectorAll('h1,h2,h3,h4,.current,.selected')].map(e=>e.innerText.trim());const wi=hs.indexOf('Week');const wk=wi>=0?+hs[wi+1]:null;return JSON.stringify({week:wk,count:rows.length,issues,games,rows});})()"""
+
+JS_SEASON = r"""(()=>{const t=document.querySelector('table#top-50');if(!t)return 'NO_TABLE';const issues=[];const rows=[...t.rows].slice(1).filter(r=>r.cells.length>=4).map(r=>{const c=[...r.cells].map(x=>x.innerText.trim().replace(/\s+/g,' '));const m=c[3].match(/^(\d+)-(\d+)$/);if(!m)issues.push('bad W-L '+c[1]);return {rank:+c[0],name:c[1],pts:+c[2],W:m?+m[1]:0,L:m?+m[2]:0}});const g=new Set(rows.map(r=>r.W+r.L));if(g.size!==1)issues.push('games differ '+[...g].join(','));rows.forEach((r,i)=>{if(!Number.isFinite(r.pts)||!r.rank)issues.push('bad row '+r.name);if(i&&r.pts>rows[i-1].pts)issues.push('order '+r.name)});const my=document.querySelector('table#my-standings');const avgRow=my&&[...my.rows].find(r=>/Group Average/.test(r.innerText));const avg=avgRow?parseFloat(avgRow.cells[avgRow.cells.length-1].innerText):null;const calc=rows.length?Math.round(10*rows.reduce((a,r)=>a+r.pts,0)/rows.length)/10:0;if(avg!==null&&Math.abs(avg-calc)>0.051)issues.push('avg '+avg+' vs '+calc);return JSON.stringify({count:rows.length,games:[...g][0],avg,calc,issues,rows})})()"""
+
+
+class SignInNeeded(Exception):
+    pass
+
+
+class CheckFailed(Exception):
+    pass
+
+
+def load_cookies(raw):
+    """Accept a Playwright storage-state JSON, or a cookie list as exported by
+    browser extensions such as Cookie-Editor (JSON export)."""
+    data = json.loads(raw)
+    if isinstance(data, dict) and "cookies" in data:
+        data = data["cookies"]
+    same = {"no_restriction": "None", "none": "None", "lax": "Lax", "strict": "Strict"}
+    out = []
+    for c in data:
+        if "yahoo.com" not in c.get("domain", ""):
+            continue
+        k = {"name": c["name"], "value": c["value"], "domain": c["domain"], "path": c.get("path", "/"),
+             "httpOnly": bool(c.get("httpOnly", False)), "secure": bool(c.get("secure", False))}
+        exp = c.get("expires", c.get("expirationDate"))
+        if exp and float(exp) > 0:
+            k["expires"] = float(exp)
+        ss = same.get(str(c.get("sameSite", "")).lower())
+        if ss:
+            k["sameSite"] = ss
+            if ss == "None":
+                k["secure"] = True
+        out.append(k)
+    if not out:
+        raise SignInNeeded("YAHOO_COOKIES has no yahoo.com cookies")
+    return out
+
+
+def check_signed_in(page):
+    url = page.url
+    text = page.inner_text("body")[:4000] if page.query_selector("body") else ""
+    if "login.yahoo.com" in url or "not a member of this group" in text or "Error #113" in text:
+        raise SignInNeeded(f"Yahoo is not signed in for this group (page: {url.split('?')[0]})")
+
+
+def read_table(page, url, js, gate):
+    """Open url, run js, and return the parsed result if gate(result) is empty;
+    reload and retry once otherwise."""
+    last = None
+    for attempt in range(2):
+        if attempt == 0:
+            page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        else:
+            page.reload(wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_timeout(3000)
+        check_signed_in(page)
+        raw = page.evaluate(js)
+        if raw == "NO_TABLE":
+            last = ["no table on page"]
+            continue
+        res = json.loads(raw)
+        last = gate(res)
+        if not last:
+            return res
+    raise CheckFailed("; ".join(map(str, last))[:500])
+
+
+def weekly_gate(w):
+    errs = []
+    if w["count"] != EXPECTED:
+        errs.append(f"count {w['count']} (expected {EXPECTED})")
+    errs += w["issues"]
+    if not w.get("week"):
+        errs.append("week number not found")
+    return errs
+
+
+def season_gate(s):
+    errs = []
+    if s["count"] != EXPECTED:
+        errs.append(f"count {s['count']} (expected {EXPECTED})")
+    return errs + s["issues"]
+
+
+def build_data(w, now):
+    return {"week": w["week"], "updatedAt": now,
+            "games": [{k: g[k] for k in ("fav", "dog", "winner", "favN", "dogN")} for g in w["games"]],
+            "rows": [{k: r[k] for k in ("name", "L", "pts", "P")} for r in w["rows"]]}
+
+
+def merge_season(w, s, prev, now):
+    """Same rules as the routine's merge.py."""
+    wk = w["week"]; G = s["games"]; D = sum(1 for g in w["games"] if g["winner"]); N = len(w["games"])
+    if D == 0:
+        base = G
+    elif prev.get("week") == wk and "baseGames" in prev:
+        base = prev["baseGames"]
+    else:
+        base = G
+    wr = {r["name"]: r for r in w["rows"]}
+    if not (set(wr) == set(r["name"] for r in s["rows"]) and len(wr) == EXPECTED):
+        raise CheckFailed("name mismatch between weekly and season tables")
+    if G == base:
+        rows = [dict(name=r["name"], pts=r["pts"] + wr[r["name"]]["pts"], W=r["W"] + wr[r["name"]]["W"],
+                     L=r["L"] + D - wr[r["name"]]["W"], yr=r["rank"]) for r in s["rows"]]
+        label = f"Through Week {wk-1}" if D == 0 else (f"Through Week {wk}" if D == N else f"Live: Week {wk} so far ({D} of {N} games)")
+    elif G == base + D:
+        rows = [dict(name=r["name"], pts=r["pts"], W=r["W"], L=r["L"], yr=r["rank"]) for r in s["rows"]]
+        label = f"Through Week {wk}" if D == N else f"Live: Week {wk} so far ({D} of {N} games)"
+    else:
+        rows = [dict(name=r["name"], pts=r["pts"], W=r["W"], L=r["L"], yr=r["rank"]) for r in s["rows"]]
+        label = f"Week {wk} in progress (Yahoo)"
+    rows.sort(key=lambda r: (-r["pts"], r["yr"]))
+    out = [dict(rank=i + 1, name=r["name"], pts=r["pts"], W=r["W"], L=r["L"]) for i, r in enumerate(rows)]
+    return {"label": label, "week": wk, "baseGames": base, "yahooGames": G,
+            "games": base + D if G in (base, base + D) else G, "updatedAt": now, "rows": out}
+
+
+def build_winnings(data, prev):
+    weeks = [x for x in prev.get("weeks", []) if x.get("week") != data["week"]]
+    weeks.append({"week": data["week"], "games": len(data["games"]),
+                  "rows": [{"name": r["name"], "L": r["L"], "pts": r["pts"]} for r in data["rows"]]})
+    weeks.sort(key=lambda x: x["week"])
+    return {"updatedAt": data["updatedAt"], "weeks": weeks}
+
+
+def read_json(name):
+    try:
+        return json.loads((ROOT / name).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def write_if_changed(name, obj):
+    """Write obj unless only updatedAt differs from what is there. Returns True if written."""
+    old = read_json(name)
+    strip = lambda o: {k: v for k, v in o.items() if k != "updatedAt"} if isinstance(o, dict) else o
+    if old and strip(old) == strip(obj):
+        return False
+    (ROOT / name).write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+    return True
+
+
+def main():
+    now_ct = dt.datetime.now(CT)
+    if now_ct.date() > LAST_DAY and not os.environ.get("IGNORE_LAST_DAY"):
+        print(f"Season over (after {LAST_DAY}); nothing to do.")
+        return 0
+    now = now_ct.replace(microsecond=0).isoformat()
+
+    from playwright.sync_api import sync_playwright
+    problems = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        ctx = browser.new_context(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                       "Chrome/131.0.0.0 Safari/537.36",
+            viewport={"width": 1400, "height": 1000}, locale="en-US", timezone_id="America/Chicago")
+        cookies_raw = os.environ.get("YAHOO_COOKIES", "")
+        if cookies_raw:
+            ctx.add_cookies(load_cookies(cookies_raw))
+        elif not GROUP_URL.startswith("file:"):
+            print("::notice::YAHOO_COOKIES secret is not set yet, so there is nothing to do. See AUTOMATION.md.")
+            browser.close()
+            return 0
+        page = ctx.new_page()
+
+        w = read_table(page, GROUP_URL, JS_WEEKLY, weekly_gate)   # raises if the weekly check fails
+        data = build_data(w, now)
+        season = None
+        try:
+            s = read_table(page, OVERVIEW_URL, JS_SEASON, season_gate)
+            season = merge_season(w, s, read_json("overall.json"), now)
+        except CheckFailed as e:
+            problems.append(f"Season table skipped: {e}")
+        browser.close()
+
+    changed = []
+    if write_if_changed("standings.json", data):
+        changed.append("standings.json")
+    if season and write_if_changed("overall.json", season):
+        changed.append("overall.json")
+    if data["games"] and all(g["winner"] for g in data["games"]):
+        if write_if_changed("winnings.json", build_winnings(data, read_json("winnings.json"))):
+            changed.append("winnings.json")
+
+    done = sum(1 for g in data["games"] if g["winner"])
+    print(f"Week {data['week']}: {done} of {len(data['games'])} games decided; "
+          f"leader {data['rows'][0]['name']} ({data['rows'][0]['L']} L, {data['rows'][0]['pts']} pts)")
+    if season:
+        print(f"Season: {season['label']}")
+    print("Changed: " + (", ".join(changed) if changed else "nothing"))
+    gh_out = os.environ.get("GITHUB_OUTPUT")
+    if gh_out:
+        with open(gh_out, "a") as f:
+            f.write(f"week={data['week']}\nupdated_at={now}\nchanged={' '.join(changed)}\n")
+    for msg in problems:
+        print("::warning::" + msg)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except SignInNeeded as e:
+        print(f"::error::Yahoo sign-in needed: {e}. Re-export your Yahoo cookies into the YAHOO_COOKIES secret.")
+        sys.exit(2)
+    except CheckFailed as e:
+        print(f"::error::Standings check failed, nothing written: {e}")
+        sys.exit(1)

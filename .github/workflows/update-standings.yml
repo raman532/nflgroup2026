@@ -1,0 +1,91 @@
+name: Update pick'em standings
+
+# Reads the NFLGROUP2026 tables on Yahoo (read-only) and commits standings.json,
+# overall.json and winnings.json when they change. The site reads those files.
+#
+# GitHub schedules are in UTC and can start a few minutes late.
+# Afternoon window: 16:00-23:59 UTC Fri/Sat/Sun (Sunday games, plus late-season
+#   Saturday and Christmas games). Night window: 00:00-05:59 UTC on the morning
+#   after Thu/Fri/Sat/Sun/Mon games. Runs on other days, or with nothing new,
+#   change nothing. The script stops by itself after the season (LAST_DAY).
+on:
+  schedule:
+    - cron: "*/10 16-23 * * 0,5,6"
+    - cron: "*/10 0-5 * * 0,1,2,5,6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+
+concurrency:
+  group: standings
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.49.1-chromium
+
+      - name: Install Playwright
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+
+      - name: Read Yahoo and update files
+        id: pull
+        env:
+          YAHOO_COOKIES: ${{ secrets.YAHOO_COOKIES }}
+          EXPECTED_ENTRIES: "43"
+          LAST_DAY: "2027-01-10"
+        run: |
+          set +e
+          python scripts/update_standings.py
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and push changes
+        if: steps.pull.outputs.changed != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add standings.json overall.json winnings.json
+          git commit -m "Update standings: Week ${{ steps.pull.outputs.week }}, ${{ steps.pull.outputs.updated_at }}"
+          for i in 1 2 3; do
+            git push origin HEAD:main && break
+            git pull --rebase -X theirs origin main || { git rebase --abort; exit 1; }
+          done
+          # Ask GitHub Pages to rebuild from the new commit (ignored if not needed).
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null 2>&1 || true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Report problems
+        if: steps.pull.outputs.code != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.pull.outputs.code }}
+        run: |
+          if [ "$CODE" = "2" ]; then
+            title="Pick'em standings: Yahoo sign-in needed"
+            body="The scheduled job could not open the group's pages on Yahoo, so nothing was updated. The saved Yahoo session has probably expired. Sign in to Yahoo in your browser, export the cookies again, and replace the YAHOO_COOKIES secret (see AUTOMATION.md). Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          else
+            title="Pick'em standings: check failed"
+            body="A standings check failed, so the affected part was not updated. Details are in the run log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          fi
+          # One open issue per problem: no repeat alerts every 10 minutes. Close it once fixed.
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          [ -z "$open" ] && gh issue create --title "$title" --body "$body"
+          exit 1
