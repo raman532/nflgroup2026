@@ -132,10 +132,25 @@ def open_picks(w, row):
     return out
 
 
+def pick_codes(w, row):
+    """Each entry's picks as one string, a code per game separated by spaces:
+    F<pts> = picked the favorite, D<pts> = the underdog, ? = still hidden,
+    empty = no pick. Used for the upset stats and the player cards."""
+    out = []
+    for i, s in enumerate(row.get("pk") or []):
+        g = w["games"][i]
+        m = PICK.match(s)
+        if m:
+            out.append(("F" if m[1] == g["fav"] else "D" if m[1] == g["dog"] else "X") + m[2])
+        else:
+            out.append("?" if s == "--" else "")
+    return " ".join(out)
+
+
 def build_data(w, now):
     return {"week": w["week"], "updatedAt": now,
             "games": [{k: g[k] for k in ("fav", "dog", "winner", "favN", "dogN")} for g in w["games"]],
-            "rows": [dict({k: r[k] for k in ("name", "L", "pts", "P")}, op=open_picks(w, r)) for r in w["rows"]]}
+            "rows": [dict({k: r[k] for k in ("name", "L", "pts", "P")}, op=open_picks(w, r), p=pick_codes(w, r)) for r in w["rows"]]}
 
 
 def merge_season(w, s, prev, now):
@@ -189,8 +204,12 @@ def merge_season(w, s, prev, now):
 
 def build_winnings(data, prev):
     weeks = [x for x in prev.get("weeks", []) if x.get("week") != data["week"]]
-    weeks.append({"week": data["week"], "games": len(data["games"]),
-                  "rows": [{"name": r["name"], "L": r["L"], "pts": r["pts"]} for r in data["rows"]]})
+    entry = {"week": data["week"], "games": len(data["games"]),
+             "rows": [dict({"name": r["name"], "L": r["L"], "pts": r["pts"]}, **({"p": r["p"]} if "p" in r else {}))
+                      for r in data["rows"]]}
+    if all("p" in r for r in data["rows"]):
+        entry["gm"] = [[g["fav"], g["dog"], g["winner"], g["favN"], g["dogN"]] for g in data["games"]]
+    weeks.append(entry)
     weeks.sort(key=lambda x: x["week"])
     return {"updatedAt": data["updatedAt"], "weeks": weeks}
 

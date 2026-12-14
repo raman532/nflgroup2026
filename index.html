@@ -116,6 +116,25 @@ td.r{white-space:nowrap}
 #meQ{width:100%;font:inherit;font-size:15px;padding:8px 10px;border-radius:10px;border:1px solid var(--bar);background:var(--card);color:var(--fg);margin:0 0 10px}
 .opt small{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .opt div{min-width:0}
+
+/* Against the crowd, player cards */
+tbody tr[data-n]{cursor:pointer}
+.me{cursor:pointer}
+.nms{font-size:13px;line-height:1.5;color:var(--fg)}
+.nms .mine{font-weight:bold}
+.lw{font-size:11px;font-weight:bold;padding:1px 6px;border-radius:4px;border:1px solid var(--live);color:var(--live);white-space:nowrap}
+.pc .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 12px}
+.pc .stat{background:var(--card);border:1px solid var(--bar);border-radius:10px;padding:8px 10px;min-width:0}
+.pc .stat b{display:block;font-size:17px}
+.pc .stat span{display:block;font-size:12px;color:var(--muted)}
+.pc .own{color:var(--muted);font-size:13px;margin:0 0 10px}
+.pc svg{display:block;width:100%;height:auto;overflow:visible}
+.pc .wks{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.pc .wks span{font-size:12px;padding:3px 7px;border-radius:6px;border:1px solid var(--bar);white-space:nowrap}
+.pc .wks span.pz{border-color:var(--navy);font-weight:bold}
+.pc .act{font:inherit;font-size:14px;font-weight:bold;width:100%;padding:10px;border-radius:10px;border:1px solid var(--navy);background:var(--navy);color:var(--onacc,#fff);cursor:pointer;margin-top:6px}
+.tip{position:absolute;pointer-events:none;background:var(--fg);color:var(--bg);font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-130%)}
+.chart{position:relative}
 </style>
 </head>
 <body>
@@ -146,6 +165,7 @@ td.r{white-space:nowrap}
   <p class="note" id="noteS" hidden>Season totals come from the Overview tab on Yahoo.</p>
   <p class="note" id="noteM" hidden></p>
 </div>
+<div class="sheet" id="pcSheet" hidden role="dialog" aria-modal="true" aria-labelledby="pcT"><div class="panel pc"><header><b id="pcT">Player</b><button class="x" id="pcX" type="button">Done</button></header><div id="pcB"></div></div></div>
 <div class="sheet" id="meSheet" hidden role="dialog" aria-modal="true" aria-label="Choose your team"><div class="panel"><header><b>Choose Your Team</b><button class="x" id="meX" type="button">Done</button></header><input id="meQ" type="search" placeholder="Search team or owner" aria-label="Search team or owner" autocomplete="off"><div class="opts" id="meOpts"></div></div></div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="Choose a theme"><div class="panel"><header><b>Choose a Theme</b><button class="x" id="sheetX" type="button">Done</button></header><div id="opts"></div></div></div>
 <script>
@@ -171,13 +191,13 @@ function render(d){
   let prev=null,h='<table><thead><tr><th>#</th><th>Team</th><th class="n">Losses</th><th class="n">Points</th><th class="n">Left</th></tr></thead><tbody>';
   d.rows.forEach((r,i)=>{const c=[];if(prev!==null&&r.L!==prev)c.push('sep');if(i===0)c.push('lead');if(isMe(r.name))c.push('mine');prev=r.L;
     const tag=wamt[i]?'<span class="prize">'+wmoney(wamt[i])+(wtie[i]?' · tie':'')+'</span>':'';
-    h+='<tr class="'+c.join(' ')+'"><td class="r">'+(i+1)+'</td><td>'+esc(r.name)+tag+who(r.name)+'</td><td class="n">'+r.L+'</td><td class="n">'+r.pts+'</td><td class="n">'+r.P+'</td></tr>';});
+    h+='<tr class="'+c.join(' ')+'" data-n="'+esc(r.name)+'"><td class="r">'+(i+1)+'</td><td>'+esc(r.name)+tag+who(r.name)+'</td><td class="n">'+r.L+'</td><td class="n">'+r.pts+'</td><td class="n">'+r.P+'</td></tr>';});
   h+='</tbody></table><h2>Pick Splits</h2><div class="games">';
   h=wit(d)+h;
   d.games.forEach(g=>{const n=g.favN+g.dogN,p=n?Math.round(100*g.favN/n):0;
     const fc=g.winner?(g.winner===g.fav?'w':'l'):'',dc=g.winner?(g.winner===g.dog?'w':'l'):'';
     h+='<div class="g"><span class="t '+fc+'">'+esc(g.fav)+'</span><div class="bar"><span style="width:'+p+'%"></span></div><span class="t right '+dc+'">'+esc(g.dog)+'</span><span class="cnt">'+(n?esc(g.fav)+' '+g.favN+' · '+esc(g.dog)+' '+g.dogN:'Picks hidden until kickoff')+(g.winner?' · '+esc(g.winner)+' won':'')+'</span></div>';});
-  $('#body').innerHTML=h+'</div>';
+  $('#body').innerHTML=h+'</div>'+crowd(d);
   renderMoney();
   paint();
 }
@@ -190,8 +210,8 @@ function renderSeason(o){
   for(let i=0;i<o.rows.length;){let j=i;while(j+1<o.rows.length&&o.rows[j+1].pts===o.rows[i].pts)j++;if(i<PZ.length){let s=0;for(let k=i;k<=j;k++)s+=PZ[k]||0;for(let k=i;k<=j;k++){amt[k]=s/(j-i+1);tie[k]=j>i}}i=j+1}
   const money=v=>'$'+(Number.isInteger(v)?v:v.toFixed(2));
   SAMT=amt;
-  o.rows.forEach((r,i)=>{const tg=amt[i]?'<span class="prize">'+money(amt[i])+(tie[i]?' · tie':'')+'</span>':'';const cl=[];if(i===0)cl.push('lead');if(i===amt.length)cl.push('sep');if(isMe(r.name))cl.push('mine');h+='<tr class="'+cl.join(' ')+'"><td class="r">'+r.rank+mv(r)+'</td><td>'+esc(r.name)+tg+who(r.name)+'</td><td class="wl">'+r.W+'–'+r.L+'</td><td class="n">'+r.pts+'</td></tr>'});
-  $('#season').innerHTML=h+'</tbody></table>';
+  o.rows.forEach((r,i)=>{const tg=amt[i]?'<span class="prize">'+money(amt[i])+(tie[i]?' · tie':'')+'</span>':'';const cl=[];if(i===0)cl.push('lead');if(i===amt.length)cl.push('sep');if(isMe(r.name))cl.push('mine');h+='<tr class="'+cl.join(' ')+'" data-n="'+esc(r.name)+'"><td class="r">'+r.rank+mv(r)+'</td><td>'+esc(r.name)+tg+who(r.name)+'</td><td class="wl">'+r.W+'–'+r.L+'</td><td class="n">'+r.pts+'</td></tr>'});
+  $('#season').innerHTML=h+'</tbody></table>'+upsetTable();
   $('#noteS').textContent='Season totals come from the Overview tab on Yahoo.'+(o.prWeek&&o.rows.some(r=>r.pr)?' Arrows (▲▼) show places gained or lost during Week '+o.prWeek+'.':'');
   paint();
 }
@@ -207,12 +227,12 @@ function renderMoney(){
   MMETA='<span class="chip">'+(weeks.length?weeks.length+' week'+(weeks.length>1?'s':'')+' paid':'No weeks paid yet')+'</span><span class="chip">'+usd(paid)+' paid out</span>'+(WINS&&WINS.updatedAt?'<span class="chip">Updated '+esc(fmt(WINS.updatedAt))+'</span>':'');
   let h='<table><thead><tr><th>#</th><th>Team</th><th class="n">1st</th><th class="n">2nd</th><th class="n">Won</th></tr></thead><tbody>';
   if(!list.length)h+='<tr><td colspan="5">No weekly prizes paid yet.</td></tr>';
-  list.forEach((t,i)=>{const cl=[];if(i===0)cl.push('lead');if(isMe(t.name))cl.push('mine');h+='<tr class="'+cl.join(' ')+'"><td class="r">'+(i+1)+'</td><td>'+esc(t.name)+who(t.name)+'</td><td class="n">'+(t.first||'–')+'</td><td class="n">'+(t.second||'–')+'</td><td class="n">'+usd(t.amt)+'</td></tr>'});
+  list.forEach((t,i)=>{const cl=[];if(i===0)cl.push('lead');if(isMe(t.name))cl.push('mine');h+='<tr class="'+cl.join(' ')+'" data-n="'+esc(t.name)+'"><td class="r">'+(i+1)+'</td><td>'+esc(t.name)+who(t.name)+'</td><td class="n">'+(t.first||'–')+'</td><td class="n">'+(t.second||'–')+'</td><td class="n">'+usd(t.amt)+'</td></tr>'});
   h+='</tbody></table><h2>Week by Week</h2>';
   const line=(p,g,lv)=>'<div class="wkl"><span class="pl">'+(p.place===1?'1st':'2nd')+'</span><span>'+esc(p.name)+(p.tie?' <span class="prize">tie</span>':'')+who(p.name)+'</span><span class="rec">'+(g!=null?(g-p.L)+'–'+p.L+' · ':'')+p.pts+' pts</span><span class="amt">'+usd(p.amt)+'</span></div>';
   if(live)h+='<div class="wk live"><div class="wkh"><b>Week '+live.week+'</b><span class="chip live">Leading · '+live.games+' of '+live.tot+' final</span></div>'+live.pz.map(p=>line(p,live.games,true)).join('')+'</div>';
   weeks.slice().reverse().forEach(w=>{h+='<div class="wk"><div class="wkh"><b>Week '+w.week+'</b><span class="chip final">Final</span></div>'+w.pz.map(p=>line(p,w.games)).join('')+'</div>'});
-  $('#money').innerHTML=h;
+  $('#money').innerHTML=h;if(SEAS&&!renderMoney.busy){renderMoney.busy=1;try{renderSeason(SEAS)}finally{renderMoney.busy=0}}
   const last=CUR?CUR.week-1:(weeks.length?weeks[weeks.length-1].week:0),miss=[];for(let k=1;k<=last;k++)if(!done.has(k))miss.push(k);
   const rng=a=>{const o=[];for(let i=0;i<a.length;){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;o.push(j>i?a[i]+'–'+a[j]:''+a[i]);i=j+1}return o.join(', ')};
   $('#noteM').textContent=(miss.length?'Week'+(miss.length>1?'s ':' ')+rng(miss)+' not loaded yet, so the totals above are missing '+(miss.length>1?'those weeks':'that week')+'. ':'')+'Weekly results come from the group picks page on Yahoo.';
@@ -254,6 +274,55 @@ function meCard(){
   else return '';
   return '<span class="st">★</span><div><b>'+esc(ME)+'</b><small class="k">'+esc(a)+'</small>'+(b?'<small>'+esc(b)+'</small>':'')+'</div>';
 }
+// ---- Against the crowd & player cards ----
+const G=g=>Array.isArray(g)?{fav:g[0],dog:g[1],winner:g[2],favN:g[3],dogN:g[4]}:g;
+const codes=r=>typeof r.p==='string'?r.p.split(' '):null;
+function pickedTeam(c,g){if(!c||c==='?')return null;return c[0]==='F'?g.fav:c[0]==='D'?g.dog:null}
+// Upsets in one week: decided games where the side fewer people picked won.
+function weekUpsets(games,rows){const out=[];games.map(G).forEach((g,i)=>{if(!g.winner||g.favN===g.dogN)return;const wN=g.winner===g.fav?g.favN:g.dogN,oN=g.winner===g.fav?g.dogN:g.favN;if(wN>=oN)return;
+  const who=[];rows.forEach(r=>{const c=codes(r);if(c&&pickedTeam(c[i],g)===g.winner)who.push({name:r.name,pts:+c[i].slice(1)||0})});out.push({i,g,loser:g.winner===g.fav?g.dog:g.fav,wN,tot:g.favN+g.dogN,who})});return out}
+function crowdRecord(games){let w=0,n=0;games.map(G).forEach(g=>{if(!g.winner||g.favN===g.dogN)return;n++;if((g.favN>g.dogN?g.fav:g.dog)===g.winner)w++});return [w,n]}
+function allWeeks(){const ws=(WINS&&Array.isArray(WINS.weeks)?WINS.weeks:[]).filter(w=>w&&Array.isArray(w.gm)&&Array.isArray(w.rows)).map(w=>({week:w.week,gm:w.gm,rows:w.rows}));
+  if(CUR&&!ws.some(w=>w.week===CUR.week)&&CUR.rows.some(r=>typeof r.p==='string'))ws.push({week:CUR.week,gm:CUR.games,rows:CUR.rows,live:1});return ws.sort((a,b)=>a.week-b.week)}
+function upsetStats(){const t={};let wks=[];allWeeks().forEach(w=>{const u=weekUpsets(w.gm,w.rows);if(!u.length&&!w.gm.some(g=>G(g).winner))return;wks.push(w.week);u.forEach(x=>x.who.forEach(p=>{const s=t[p.name]||(t[p.name]={name:p.name,up:0,lone:0,pts:0});s.up++;s.pts+=p.pts;if(x.who.length<=2)s.lone++}))});return {t,wks}}
+function crowd(d){if(!d.rows.some(r=>typeof r.p==='string'))return '';const [w,n]=crowdRecord(d.games);if(!n)return '';
+  const u=weekUpsets(d.games,d.rows);let h='<h2>Against the Crowd</h2><p class="sub">The group\'s most-picked side has won '+w+' of '+n+' decided games this week'+(u.length?'. Upsets, where the side fewer people picked won:':'. No upsets yet.')+'</p>';
+  u.forEach(x=>{const nm=x.who.map(p=>'<span'+(isMe(p.name)?' class="mine"':'')+'>'+esc(p.name)+'</span>');const show=nm.length>8?nm.slice(0,8).join(', ')+' and '+(nm.length-8)+' more':nm.join(', ');
+    h+='<div class="wk"><div class="wkh"><b>'+esc(x.g.winner)+' beat '+esc(x.loser)+'</b>'+(x.who.length&&x.who.length<=2?'<span class="lw">Lone wolf</span>':'')+'<span class="chip">'+x.wN+' of '+x.tot+' called it</span></div><div class="nms">'+(show||'Nobody')+'</div></div>'});
+  return h}
+function upsetTable(){const {t,wks}=upsetStats();const list=Object.values(t).sort((a,b)=>b.up-a.up||b.lone-a.lone||b.pts-a.pts||a.name.localeCompare(b.name));if(!list.length)return '';
+  let top=list.slice(0,10);const mi=list.findIndex(x=>isMe(x.name));
+  let h='<h2>Upset Calls</h2><p class="sub">Correct picks on the side fewer than half the group chose, Weeks '+(wks.length?wks[0]+'–'+wks[wks.length-1]:'')+'. Lone wolf: right with at most one other person.</p><table><thead><tr><th>#</th><th>Team</th><th class="n">Upsets</th><th class="n">Lone wolf</th><th class="n">Points</th></tr></thead><tbody>';
+  const row=(x,i)=>'<tr class="'+(isMe(x.name)?'mine':'')+'" data-n="'+esc(x.name)+'"><td class="r">'+(list.findIndex(y=>y.up===x.up&&y.lone===x.lone&&y.pts===x.pts)+1)+'</td><td>'+esc(x.name)+who(x.name)+'</td><td class="n">'+x.up+'</td><td class="n">'+(x.lone||'–')+'</td><td class="n">'+x.pts+'</td></tr>';
+  top.forEach((x,i)=>h+=row(x,i));if(mi>=10)h+='<tr class="sep"><td colspan="5" style="padding:2px"></td></tr>'+row(list[mi],mi);
+  return h+'</tbody></table>'}
+function finishes(n){const ws=(WINS&&Array.isArray(WINS.weeks)?WINS.weeks:[]).filter(w=>w&&Array.isArray(w.rows)).slice().sort((a,b)=>a.week-b.week);const out=[];
+  ws.forEach(w=>{const rows=w.rows.slice().sort((a,b)=>a.L-b.L||b.pts-a.pts);const pos=posOf(rows,x=>x.name===n);if(pos<0)return;const r=rows.find(x=>x.name===n);const pz=wkPrize(rows).find(p=>p.name===n);out.push({week:w.week,pos,of:rows.length,L:r.L,pts:r.pts,g:w.games,pz})});return out}
+function chartSVG(f){if(f.length<2)return '';const W=600,H=190,l=34,rp=12,t=12,b=26,N=f.length,maxP=Math.max(...f.map(x=>x.of));
+  const x=i=>l+(N===1?0:i*(W-l-rp)/(N-1)),y=p=>t+(p-1)*(H-t-b)/(maxP-1);
+  let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Weekly finish by week">';
+  s+='<rect x="'+l+'" y="'+(y(1)-4)+'" width="'+(W-l-rp)+'" height="'+(y(2)-y(1)+8)+'" fill="var(--navy)" opacity=".12" rx="3"/><text x="'+(W-rp)+'" y="'+(y(1)+12)+'" text-anchor="end" font-size="11" fill="var(--muted)">Prize places</text>';
+  [1,10,20,30,40].filter(p=>p<=maxP).forEach(p=>{s+='<line x1="'+l+'" x2="'+(W-rp)+'" y1="'+y(p)+'" y2="'+y(p)+'" stroke="var(--bar)" stroke-width="1"/><text x="'+(l-6)+'" y="'+(y(p)+4)+'" text-anchor="end" font-size="11" fill="var(--muted)">'+p+'</text>'});
+  f.forEach((d,i)=>{if(N<=10||i%2===0||i===N-1)s+='<text x="'+x(i)+'" y="'+(H-6)+'" text-anchor="middle" font-size="11" fill="var(--muted)">'+d.week+'</text>'});
+  s+='<polyline fill="none" stroke="var(--navy)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="'+f.map((d,i)=>x(i)+','+y(d.pos)).join(' ')+'"/>';
+  f.forEach((d,i)=>{s+='<circle cx="'+x(i)+'" cy="'+y(d.pos)+'" r="4.5" fill="'+(d.pz?'var(--navy)':'var(--bg)')+'" stroke="var(--navy)" stroke-width="2"/><circle class="hit" cx="'+x(i)+'" cy="'+y(d.pos)+'" r="14" fill="transparent" data-t="Week '+d.week+': #'+d.pos+' · '+(d.g-d.L)+'–'+d.L+' · '+d.pts+' pts'+(d.pz?' · '+usd(d.pz.amt):'')+'"><title>Week '+d.week+': #'+d.pos+'</title></circle>'});
+  return '<div class="chart">'+s+'</svg></div>'}
+function openPC(n){if(!n)return;const own=OWN[String(n).toLowerCase().replace(/[^a-z0-9]/g,'')]||'';const f=finishes(n);
+  const sr=SEAS&&SEAS.rows.find(x=>x.name===n),si=SEAS?SEAS.rows.indexOf(sr):-1,spos=sr?SEAS.rows.findIndex(x=>x.pts===sr.pts)+1:0;
+  const m=MTOT[n],up=upsetStats().t[n];const best=f.slice().sort((a,b)=>a.pos-b.pos||b.pts-a.pts)[0];const avg=f.length?Math.round(10*f.reduce((a,d)=>a+d.pos,0)/f.length)/10:0;
+  const cw=CUR&&CUR.rows.find(x=>x.name===n),cpos=cw?posOf(CUR.rows,x=>x.name===n):0;
+  const st=(v,l)=>'<div class="stat"><b>'+v+'</b><span>'+l+'</span></div>';
+  let h=(own?'<p class="own">'+esc(own)+'</p>':'')+'<div class="stats">'+
+    st(sr?'#'+spos:'–','Season'+(sr?' · '+sr.pts+' pts':''))+st(sr?sr.W+'–'+sr.L:'–','Season W–L')+st(m?usd(m.amt):'$0','Weekly prizes'+(m?' · '+m.first+'×1st '+m.second+'×2nd':''))+
+    st(best?'#'+best.pos:'–','Best week'+(best?' · Wk '+best.week:''))+st(f.length?avg:'–','Average finish')+st(up?up.up:0,'Upset calls'+(up&&up.lone?' · '+up.lone+' lone wolf':''))+'</div>';
+  if(cw)h+='<p class="sub">This week: #'+cpos+' · '+plural(cw.L,'loss')+' · '+cw.pts+' pts'+(cw.P?' · '+cw.P+' left':'')+(sr&&sr.pr&&sr.pr!==sr.rank?' · season rank '+(sr.pr>sr.rank?'up ':'down ')+Math.abs(sr.pr-sr.rank):'')+'</p>';
+  if(f.length){h+='<h4>Weekly finish</h4>'+chartSVG(f)+'<div class="wks">'+f.map(d=>'<span'+(d.pz?' class="pz"':'')+'>Wk '+d.week+' · #'+d.pos+'</span>').join('')+'</div>'}
+  h+=isMe(n)?'':'<button class="act" type="button" id="pcMe">★ Make this my team</button>';
+  $('#pcT').textContent=n;$('#pcB').innerHTML=h;$('#pcSheet').hidden=false;
+  const b=$('#pcMe');if(b)b.onclick=()=>{setMe(n);$('#pcSheet').hidden=true};
+  const ch=$('#pcB .chart');if(ch){const tip=document.createElement('div');tip.className='tip';tip.hidden=true;ch.appendChild(tip);
+    const show=e=>{const c=e.target.closest&&e.target.closest('.hit');if(!c){tip.hidden=true;return}const r=ch.getBoundingClientRect(),cr=c.getBoundingClientRect();tip.textContent=c.dataset.t;tip.style.left=Math.min(Math.max(cr.left+cr.width/2-r.left,70),r.width-70)+'px';tip.style.top=(cr.top+cr.height/2-r.top)+'px';tip.hidden=false};
+    ch.addEventListener('pointermove',show);ch.addEventListener('click',show);ch.addEventListener('pointerleave',()=>tip.hidden=true)}}
 function setMe(n){ME=n||null;try{ME?localStorage.setItem('pickemMe',ME):localStorage.removeItem('pickemMe')}catch(e){}
   $('#meName').textContent=ME||'My Team';if(CUR)render(CUR);else renderMoney();if(SEAS)renderSeason(SEAS);paint();meList()}
 function meList(){const q=($('#meQ').value||'').toLowerCase();const src=(CUR&&CUR.rows)||(SEAS&&SEAS.rows)||[];
@@ -299,6 +368,10 @@ $('#meBtn').onclick=()=>{$('#meQ').value='';meList();$('#meSheet').hidden=false}
 $('#meX').onclick=()=>{$('#meSheet').hidden=true};
 $('#meSheet').onclick=e=>{if(e.target.id==='meSheet'){$('#meSheet').hidden=true;return}const b=e.target.closest('#meOpts .opt');if(b){setMe(b.dataset.n);$('#meSheet').hidden=true}};
 $('#meQ').oninput=meList;
+document.addEventListener('click',e=>{const tr=e.target.closest('#body tr[data-n],#season tr[data-n],#money tr[data-n]');if(tr)openPC(tr.dataset.n)});
+$('#me').onclick=()=>{if(ME)openPC(ME)};
+$('#pcX').onclick=()=>{$('#pcSheet').hidden=true};
+$('#pcSheet').onclick=e=>{if(e.target.id==='pcSheet')$('#pcSheet').hidden=true};
 $('#meName').textContent=ME||'My Team';
 try{setSkin(localStorage.getItem('pickemSkin')||'')}catch(e){setSkin('')}
 $('#tabW').onclick=()=>tab('w');$('#tabS').onclick=()=>tab('s');$('#tabM').onclick=()=>tab('m');
