@@ -10,8 +10,8 @@ name: Update pick'em standings
 #   change nothing. The script stops by itself after the season (LAST_DAY).
 on:
   schedule:
-    - cron: "*/10 16-23 * * 0,5,6"
-    - cron: "*/10 0-5 * * 0,1,2,5,6"
+    - cron: "*/5 16-23 * * 0,5,6"
+    - cron: "*/5 0-5 * * 0,1,2,5,6"
   workflow_dispatch:
 
 permissions:
@@ -85,7 +85,7 @@ jobs:
             title="Pick'em standings: check failed"
             body="A standings check failed, so the affected part was not updated. Details are in the run log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           fi
-          # One open issue per problem: no repeat alerts every 10 minutes. Close it once fixed.
+          # One open issue per problem: no repeat alerts every 5 minutes. Close it once fixed.
           open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
           [ -z "$open" ] && gh issue create --title "$title" --body "$body"
           exit 1

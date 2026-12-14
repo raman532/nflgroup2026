@@ -2,7 +2,7 @@
 
 A GitHub Actions job (`.github/workflows/update-standings.yml`) keeps the site's
 `standings.json`, `overall.json` and `winnings.json` up to date, so no computer
-needs to be on. It runs every 10 minutes during game windows, reads two Yahoo
+needs to be on. It runs every 5 minutes during game windows, reads two Yahoo
 pages (Group Picks and Overview) and commits the files only when something
 changed. It never changes anything on Yahoo.
 
