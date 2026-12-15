@@ -175,6 +175,22 @@ def merge_season(w, s, prev, now):
     elif G == base + D:
         rows = [dict(name=r["name"], pts=r["pts"], W=r["W"], L=r["L"], yr=r["rank"]) for r in s["rows"]]
         label = f"Through Week {wk}" if D == N else f"Live: Week {wk} so far ({D} of {N} games)"
+    elif base < G < base + D and all(r.get("pk") for r in w["rows"]):
+        # Yahoo has taken in only the first (G - base) decided games, in kickoff order
+        # (the order of the group-picks table): add the rest from each entry's picks.
+        dec = [i for i, g in enumerate(w["games"]) if g["winner"]]
+        missing = dec[G - base:]
+        rows = []
+        for r in s["rows"]:
+            pts, W, L = r["pts"], r["W"], r["L"]
+            for i in missing:
+                m = PICK.match(wr[r["name"]]["pk"][i])
+                if m and m[1] == w["games"][i]["winner"]:
+                    pts += int(m[2]); W += 1
+                else:
+                    L += 1
+            rows.append(dict(name=r["name"], pts=pts, W=W, L=L, yr=r["rank"]))
+        label = f"Through Week {wk}" if D == N else f"Live: Week {wk} so far ({D} of {N} games)"
     else:
         rows = [dict(name=r["name"], pts=r["pts"], W=r["W"], L=r["L"], yr=r["rank"]) for r in s["rows"]]
         label = f"Week {wk} in progress (Yahoo)"
@@ -204,7 +220,8 @@ def merge_season(w, s, prev, now):
             o["pr"] = pr[r["name"]]
         out.append(o)
     res = {"label": label, "week": wk, "baseGames": base, "yahooGames": G,
-           "games": base + D if G in (base, base + D) else G, "updatedAt": now, "rows": out}
+           "games": base + D if G in (base, base + D) or (base < G < base + D and all(r.get("pk") for r in w["rows"])) else G,
+           "updatedAt": now, "rows": out}
     if pr:
         res["prWeek"] = pr_week
     return res
