@@ -30,14 +30,20 @@ def submit_form(page, form_id):
            f"#{form_id} input[type=submit]")
     btns = page.query_selector_all(sel)
     visible = [b for b in btns if b.is_visible()]
+    # Yahoo may save in the background or load a new page: allow both.
     if visible:
         label = (visible[0].inner_text() or visible[0].get_attribute("value") or "").strip()
-        with page.expect_navigation(wait_until="domcontentloaded", timeout=60000):
-            visible[0].click()
-        return "clicked " + label
-    with page.expect_navigation(wait_until="domcontentloaded", timeout=60000):
+        visible[0].click()
+        how = "clicked " + label
+    else:
         page.evaluate(f"document.getElementById('{form_id}').requestSubmit()")
-    return "requestSubmit"
+        how = "requestSubmit"
+    try:
+        page.wait_for_load_state("networkidle", timeout=20000)
+    except Exception:
+        pass
+    page.wait_for_timeout(3000)
+    return how
 
 
 def main(m):
