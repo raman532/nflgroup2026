@@ -87,3 +87,11 @@ if __name__ == "__main__":
         data = {"error": f"Yahoo sign-in needed: {e}"}
         print("::warning::Yahoo sign-in needed")
     encrypt(data, pub)
+    # Artifact downloads are not reachable from every reader, so also print the
+    # encrypted files (base64) between markers. Without the private key they are noise.
+    for f in ("key.enc", "league.json.enc"):
+        print(f"-----BEGIN {f}-----")
+        enc = base64.b64encode((OUT / f).read_bytes()).decode()
+        for i in range(0, len(enc), 4000):
+            print(enc[i:i + 4000])
+        print(f"-----END {f}-----")
