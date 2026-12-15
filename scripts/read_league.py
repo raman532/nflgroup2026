@@ -45,15 +45,17 @@ def main():
                     links.setdefault(href.split("?")[0], t)
         found["leagues_on_home"] = [{"name": t, "url": u} for u, t in links.items()]
         match = [u for u, t in links.items() if QUERY and QUERY in t.lower()]
+        if QUERY.isdigit():   # a league number: open that football league directly
+            match = [f"https://football.fantasysports.yahoo.com/f1/{QUERY}"]
         found["matched"] = match
         if match:
             base = re.match(r"(https://[^/]+/[a-z0-9]+/\d+)", match[0]).group(1)
             for name, url in [("league_home", base), ("standings", base + "?lhst=stand#lhststand"),
-                              ("matchups", base + "?lhst=matchups#lhstmatchups"), ("my_team", match[0])]:
+                              ("matchups", base + "/matchup"), ("my_team", match[0])]:
                 try:
                     page.goto(url, wait_until="domcontentloaded", timeout=60000)
                     page.wait_for_timeout(3500)
-                    found["pages"][name] = {"url": page.url.split("?")[0], "text": text(page)}
+                    found["pages"][name] = {"url": page.url.split("?")[0], "title": page.title(), "text": text(page)}
                 except Exception as e:
                     found["pages"][name] = {"error": type(e).__name__}
         b.close()
