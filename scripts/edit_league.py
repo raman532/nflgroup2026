@@ -29,7 +29,7 @@ def submit_form(page, form_id):
     sel = (f"#{form_id} [type=submit], #{form_id} button[type=submit], [form={form_id}][type=submit], "
            f"#{form_id} input[type=submit]")
     btns = page.query_selector_all(sel)
-    visible = [b for b in btns if b.is_visible()] or btns
+    visible = [b for b in btns if b.is_visible()]
     if visible:
         label = (visible[0].inner_text() or visible[0].get_attribute("value") or "").strip()
         with page.expect_navigation(wait_until="domcontentloaded", timeout=60000):
@@ -56,7 +56,11 @@ def main(m):
         if m.get("lineup"):
             page.goto(team, wait_until="domcontentloaded", timeout=60000); page.wait_for_timeout(3000)
             for pid, pos in m["lineup"].items():
-                page.select_option(f'#roster-edit-form select[name="{pid}"]', pos)
+                ok = page.evaluate("""([pid, pos]) => { const s = document.querySelector('#roster-edit-form select[name="' + pid + '"]');
+                    if (!s || ![...s.options].some(o => o.value === pos)) return false;
+                    s.value = pos; s.dispatchEvent(new Event('change', {bubbles: true})); return true; }""", [pid, pos])
+                if not ok:
+                    raise RuntimeError(f"cannot set {pid} to {pos}")
             how = submit_form(page, "roster-edit-form"); page.wait_for_timeout(3000)
             snap(page, "lineup submitted (" + how + ")")
             page.goto(team, wait_until="domcontentloaded", timeout=60000); page.wait_for_timeout(3000)
