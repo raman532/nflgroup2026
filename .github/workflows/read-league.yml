@@ -12,6 +12,10 @@ on:
       pubkey:
         description: "Base64 PEM RSA public key to encrypt the result for"
         required: true
+      paths:
+        description: "Optional: comma-separated pages inside the league to read, e.g. /8,/players"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -39,6 +43,7 @@ jobs:
           YAHOO_COOKIES: ${{ secrets.YAHOO_COOKIES }}
           LEAGUE_QUERY: ${{ inputs.league }}
           LEAGUE_PUBKEY: ${{ inputs.pubkey }}
+          EXTRA_PATHS: ${{ inputs.paths }}
           OUT_DIR: league_out
         run: python scripts/read_league.py
       - uses: actions/upload-artifact@v4

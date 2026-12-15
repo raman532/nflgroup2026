@@ -50,8 +50,10 @@ def main():
         found["matched"] = match
         if match:
             base = re.match(r"(https://[^/]+/[a-z0-9]+/\d+)", match[0]).group(1)
-            for name, url in [("league_home", base), ("standings", base + "?lhst=stand#lhststand"),
-                              ("matchups", base + "/matchup"), ("my_team", match[0])]:
+            extra = [x.strip() for x in os.environ.get("EXTRA_PATHS", "").split(",") if x.strip().startswith("/")]
+            pages = [(x, base + x) for x in extra] or [("league_home", base), ("standings", base + "?lhst=stand#lhststand"),
+                                                         ("matchups", base + "/matchup"), ("my_team", match[0])]
+            for name, url in pages:
                 try:
                     page.goto(url, wait_until="domcontentloaded", timeout=60000)
                     page.wait_for_timeout(3500)
