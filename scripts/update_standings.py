@@ -192,6 +192,11 @@ def merge_season(w, s, prev, now):
         pr, pr_week = yahoo_pr, wk
     elif prev.get("week") == wk and prev_pr:
         pr, pr_week = prev_pr, prev.get("prWeek", wk)
+    elif G == base + D:
+        # Yahoo already counts this week and nothing was saved earlier: take this
+        # week's points back off to get last week's order (ties by Yahoo's order).
+        before = sorted(s["rows"], key=lambda r: (-(r["pts"] - wr[r["name"]]["pts"]), r["rank"]))
+        pr, pr_week = {r["name"]: i + 1 for i, r in enumerate(before)}, wk
     out = []
     for i, r in enumerate(rows):
         o = dict(rank=i + 1, name=r["name"], pts=r["pts"], W=r["W"], L=r["L"])
