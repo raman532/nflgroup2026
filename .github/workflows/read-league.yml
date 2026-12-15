@@ -1,0 +1,48 @@
+name: Read fantasy league (encrypted)
+
+# Manual only. Reads one of my Yahoo fantasy leagues with the YAHOO_COOKIES
+# secret, read-only, and uploads what it saw encrypted for the public key given
+# as input. The repo is public: nothing readable is printed or committed.
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "Part of the league's name, e.g. Waterbury"
+        required: true
+      pubkey:
+        description: "Base64 PEM RSA public key to encrypt the result for"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.49.1-chromium
+      - name: Install Playwright
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Read the league (encrypted output)
+        env:
+          YAHOO_COOKIES: ${{ secrets.YAHOO_COOKIES }}
+          LEAGUE_QUERY: ${{ inputs.league }}
+          LEAGUE_PUBKEY: ${{ inputs.pubkey }}
+          OUT_DIR: league_out
+        run: python scripts/read_league.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: league-encrypted
+          path: league_out/
+          retention-days: 1
