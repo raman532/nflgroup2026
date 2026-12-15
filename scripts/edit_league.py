@@ -13,7 +13,7 @@ import base64, json, os, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from update_standings import load_cookies
-from read_league import encrypt, OUT
+from read_league import encrypt, OUT, STRUCT_JS
 
 POSITIONS = {"QB", "RB", "WR", "TE", "W/R/T", "K", "DEF", "BN", "IR"}
 log = []
@@ -86,15 +86,30 @@ def main(m):
             page.fill('#add-drop-players-form input[name=faab]', str(int(c.get("faab", 0))))
             how = submit_form(page, "add-drop-players-form"); page.wait_for_timeout(3000)
             snap(page, f"claim {c['add']} step 1 ({how})")
-            # Some leagues show a confirm page with the same form: confirm this same claim once.
-            if page.query_selector("#add-drop-players-form") and re.search(r"confirm|review|submit claim", page.inner_text("body"), re.I):
-                how = submit_form(page, "add-drop-players-form"); page.wait_for_timeout(3000)
+            log[-1]["structure"] = page.evaluate(STRUCT_JS)
+            # Bid page: "Your Bid $__". Fill the bid in the form on this page and submit it once.
+            if re.search(r"Your Bid", page.inner_text("body")):
+                if m.get("dry"):
+                    result["done"].append({"claim": c, "ok": None, "why": "dry run: stopped at bid page"}); continue
+                fid = page.evaluate("""() => { const i = [...document.querySelectorAll('input[name=faab]')].find(x => x.offsetParent !== null) || document.querySelector('input[name=faab]');
+                    return i && i.form ? (i.form.id || '') : ''; }""")
+                if not fid:
+                    result["done"].append({"claim": c, "ok": False, "why": "no bid form"}); continue
+                page.evaluate("""([fid, v]) => { const i = document.getElementById(fid).querySelector('input[name=faab]'); i.value = v;
+                    i.dispatchEvent(new Event('input', {bubbles: true})); i.dispatchEvent(new Event('change', {bubbles: true})); }""",
+                              [fid, str(int(c.get("faab", 0)))])
+                how = submit_form(page, fid); page.wait_for_timeout(3000)
                 snap(page, f"claim {c['add']} step 2 ({how})")
-            body = page.inner_text("body")
-            result["done"].append({"claim": c, "after_url": page.url.split("?")[0],
-                                   "ok": bool(re.search(r"waiver claim|claim (has been )?(submitted|placed)|pending", body, re.I))})
+                log[-1]["structure"] = page.evaluate(STRUCT_JS)
+            result["done"].append({"claim": c, "after_url": page.url.split("?")[0]})
         page.goto(team, wait_until="domcontentloaded", timeout=60000); page.wait_for_timeout(3000)
         snap(page, "team page at end")
+        for path in ("/transactions?transactionsfilter=pending", ""):
+            try:
+                page.goto(f"{base}{path}", wait_until="domcontentloaded", timeout=60000); page.wait_for_timeout(3000)
+                snap(page, "pending check " + (path or "league home"))
+            except Exception:
+                pass
         b.close()
     result["log"] = log
     return result
