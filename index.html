@@ -24,6 +24,9 @@ body{margin:0;background:var(--bg);color:var(--fg);font:15px Arial,Helvetica,san
 h1{margin:0;font-size:26px;line-height:1.2}
 .meta{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
 .chip{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--bar);color:var(--muted)}
+button.chip.rf{cursor:pointer;background:transparent;font:inherit;font-size:12px;color:var(--fg)}
+button.chip.rf:disabled{color:var(--muted);cursor:default}
+.ptr{height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;font-size:13px;color:var(--muted);transition:height .15s}
 .chip.live{border-color:var(--live);color:var(--live)}
 .chip.final{border-color:var(--win);color:var(--win);font-weight:bold}
 .seg{display:flex;border:1px solid var(--navy);border-radius:8px;overflow:hidden;margin:0 0 14px}
@@ -251,7 +254,7 @@ function renderMoney(){
   const rng=a=>{const o=[];for(let i=0;i<a.length;){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;o.push(j>i?a[i]+'–'+a[j]:''+a[i]);i=j+1}return o.join(', ')};
   $('#noteM').textContent=(miss.length?'Week'+(miss.length>1?'s ':' ')+rng(miss)+' not loaded yet, so the totals above are missing '+(miss.length>1?'those weeks':'that week')+'. ':'')+'Weekly results come from the group picks page on Yahoo.';
 }
-function paint(){$('#title').textContent=VIEW==='s'?'Season Standings':VIEW==='m'?'Winners & Money':WT;$('#meta').innerHTML=(VIEW==='s'?SMETA:VIEW==='m'?MMETA:WMETA)||'<span class="chip">Loading…</span>';const mc=meCard();$('#me').innerHTML=mc;$('#me').hidden=!mc}
+function paint(){$('#title').textContent=VIEW==='s'?'Season Standings':VIEW==='m'?'Winners & Money':WT;$('#meta').innerHTML=(VIEW==='s'?SMETA:VIEW==='m'?MMETA:WMETA)||'<span class="chip">Loading…</span>';$('#meta').insertAdjacentHTML('beforeend','<button type="button" class="chip rf" id="rf" aria-label="Refresh standings"'+(REFRESHING?' disabled>↻ Refreshing…':'>↻ Refresh')+'</button>');const mc=meCard();$('#me').innerHTML=mc;$('#me').hidden=!mc}
 function mv(r){if(!r.pr)return '';const k=r.pr-r.rank;return k>0?'<span class="mv up" title="Up '+k+'">▲'+k+'</span>':k<0?'<span class="mv dn" title="Down '+(-k)+'">▼'+(-k)+'</span>':''}
 const posOf=(rows,f)=>{const i=rows.findIndex(f);return i<0?-1:rows.findIndex(x=>x.L===rows[i].L&&x.pts===rows[i].pts)+1};
 function behind(r,t){return r.L>t.L?plural(r.L-t.L,'loss')+' behind':r.pts<t.pts?(t.pts-r.pts)+' pts behind on the tiebreak':'level'}
@@ -397,6 +400,22 @@ function aliveBox(d){if(!ALIVE)return '';const rows=d.rows,res=ALIVE.res,k=ALIVE
   if(t2.length)h+='<div class="grp"><b>Can still finish 2nd ($40)</b>'+nm(t2)+'</div>';
   h+='<p class="fine">'+(ALIVE.exact?'Worked out from everyone\'s locked picks. Ties on losses and points split the prize.':'Picks for '+esc(games)+' are hidden until kickoff, so this counts anyone a result could still save, using each player\'s unused confidence points. It firms up at lock.')+'</p></div>';
   return h}
+// ---- Refresh: button, on return to the app, and pull down (GitHub site) ----
+// The Claude page updates live, so there the button simply reloads it.
+let LAST_LOAD=Date.now(),REFRESHING=false;
+async function refreshNow(){if(REFRESHING)return;
+  if(typeof load!=='function'){location.reload();return}
+  REFRESHING=true;paint();
+  try{await load()}finally{REFRESHING=false;LAST_LOAD=Date.now();paint()}}
+document.addEventListener('click',e=>{if(e.target.closest('#rf'))refreshNow()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&typeof load==='function'&&Date.now()-LAST_LOAD>20000)refreshNow()});
+window.addEventListener('pageshow',e=>{if(e.persisted&&typeof load==='function')refreshNow()});
+(()=>{let y0=null,pull=0;const bar=document.createElement('div');bar.className='ptr';bar.setAttribute('aria-hidden','true');document.body.prepend(bar);
+  const open=()=>[...document.querySelectorAll('.sheet')].some(s=>!s.hidden);
+  addEventListener('touchstart',e=>{y0=(typeof load==='function'&&window.scrollY<=0&&!open()&&e.touches.length===1)?e.touches[0].clientY:null;pull=0},{passive:true});
+  addEventListener('touchmove',e=>{if(y0===null)return;pull=e.touches[0].clientY-y0;if(pull>10){bar.style.height=Math.min(pull,100)/1.6+'px';bar.textContent=pull>70?'↻ Release to refresh':'↓ Pull to refresh'}},{passive:true});
+  addEventListener('touchend',()=>{const go=y0!==null&&pull>70;y0=null;pull=0;bar.style.height='0';bar.textContent='';if(go)refreshNow()},{passive:true});
+})();
 function setMe(n){ME=n||null;try{ME?localStorage.setItem('pickemMe',ME):localStorage.removeItem('pickemMe')}catch(e){}
   $('#meName').textContent=ME||'My Team';if(CUR)render(CUR);else renderMoney();if(SEAS)renderSeason(SEAS);paint();meList()}
 function meList(){const q=($('#meQ').value||'').toLowerCase();const src=(CUR&&CUR.rows)||(SEAS&&SEAS.rows)||[];
