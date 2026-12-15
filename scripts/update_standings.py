@@ -139,6 +139,9 @@ def pick_codes(w, row):
     out = []
     for i, s in enumerate(row.get("pk") or []):
         g = w["games"][i]
+        if g.get("hidden", 0) > 0:   # not locked: Yahoo shows the signed-in user their own pick, keep it private too
+            out.append("?")
+            continue
         m = PICK.match(s)
         if m:
             out.append(("F" if m[1] == g["fav"] else "D" if m[1] == g["dog"] else "X") + m[2])
