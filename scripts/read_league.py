@@ -21,6 +21,17 @@ def text(page):
     return page.inner_text("body")[:60000]
 
 
+STRUCT_JS = r"""() => ({
+  forms: [...document.forms].map(f => ({action: f.getAttribute('action'), method: f.method, id: f.id, cls: f.className,
+     inputs: [...f.elements].map(e => ({tag: e.tagName, type: e.type, name: e.name, id: e.id,
+        value: (e.type === 'hidden' ? '(hidden)' : String(e.value || '').slice(0, 60)),
+        text: (e.innerText || '').trim().slice(0, 60),
+        options: e.tagName === 'SELECT' ? [...e.options].map(o => o.value + '=' + o.text).slice(0, 40) : undefined}))})).slice(0, 20),
+  buttons: [...document.querySelectorAll('button,a.Btn,a[role=button],input[type=submit]')].map(b => ((b.innerText || b.value || '').trim().slice(0, 40)) + ' | ' + (b.getAttribute('href') || b.getAttribute('data-target') || b.className || '').slice(0, 120)).filter(x => x.length > 3).slice(0, 80),
+  links: [...document.querySelectorAll('a[href]')].map(a => (a.innerText || '').trim().slice(0, 40) + ' | ' + a.getAttribute('href')).filter(x => /addplayer|dropplayer|editroster|playerswap|\/players\/|swap|lineup|starting/i.test(x)).slice(0, 120)
+})"""
+
+
 def main():
     from playwright.sync_api import sync_playwright
     found = {"query": QUERY, "leagues_on_home": [], "pages": {}}
@@ -58,6 +69,8 @@ def main():
                     page.goto(url, wait_until="domcontentloaded", timeout=60000)
                     page.wait_for_timeout(3500)
                     found["pages"][name] = {"url": page.url.split("?")[0], "title": page.title(), "text": text(page)}
+                    if os.environ.get("STRUCTURE"):
+                        found["pages"][name]["structure"] = page.evaluate(STRUCT_JS)
                 except Exception as e:
                     found["pages"][name] = {"error": type(e).__name__}
         b.close()

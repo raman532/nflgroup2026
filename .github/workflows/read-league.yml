@@ -44,6 +44,7 @@ jobs:
           LEAGUE_QUERY: ${{ inputs.league }}
           LEAGUE_PUBKEY: ${{ inputs.pubkey }}
           EXTRA_PATHS: ${{ inputs.paths }}
+          STRUCTURE: "1"
           OUT_DIR: league_out
         run: python scripts/read_league.py
       - uses: actions/upload-artifact@v4
