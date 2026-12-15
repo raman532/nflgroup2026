@@ -147,6 +147,8 @@ tbody tr[data-n]{cursor:pointer}
 .alive .grp b{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .alive .grp .mine{font-weight:bold}
 .alive .fine{font-size:12px;color:var(--muted);margin:8px 0 0}
+td.ptl{white-space:nowrap}
+td.ptl small{display:block;font-size:11px;color:var(--muted);font-weight:normal}
 </style>
 </head>
 <body>
@@ -200,10 +202,10 @@ function render(d){
   const WP=[90,40],wamt=[],wtie=[];
   if(dec>0)for(let i=0;i<d.rows.length;){let j=i;while(j+1<d.rows.length&&d.rows[j+1].L===d.rows[i].L&&d.rows[j+1].pts===d.rows[i].pts)j++;if(i<WP.length){let s=0;for(let k=i;k<=j;k++)s+=WP[k]||0;for(let k=i;k<=j;k++){wamt[k]=s/(j-i+1);wtie[k]=j>i}}i=j+1}
   const wmoney=v=>'$'+(Number.isInteger(v)?v:v.toFixed(2));
-  let prev=null,h='<table><thead><tr><th>#</th><th>Team</th><th class="n">Losses</th><th class="n">Points</th><th class="n">Left</th></tr></thead><tbody>';
+  let prev=null,h='<table><thead><tr><th>#</th><th>Team</th><th class="n">Losses</th><th class="n">Points</th><th class="n" title="Points each player still has riding on games not yet decided">Pts left</th></tr></thead><tbody>';
   d.rows.forEach((r,i)=>{const c=[];if(prev!==null&&r.L!==prev)c.push('sep');if(i===0)c.push('lead');if(isMe(r.name))c.push('mine');prev=r.L;
     const tag=wamt[i]?'<span class="prize">'+wmoney(wamt[i])+(wtie[i]?' · tie':'')+'</span>':'';
-    h+='<tr class="'+c.join(' ')+'" data-n="'+esc(r.name)+'"><td class="r">'+(i+1)+'</td><td>'+esc(r.name)+tag+aliveTag(r.name)+who(r.name)+'</td><td class="n">'+r.L+'</td><td class="n">'+r.pts+'</td><td class="n">'+r.P+'</td></tr>';});
+    h+='<tr class="'+c.join(' ')+'" data-n="'+esc(r.name)+'"><td class="r">'+(i+1)+'</td><td>'+esc(r.name)+tag+aliveTag(r.name)+who(r.name)+'</td><td class="n">'+r.L+'</td><td class="n">'+r.pts+'</td><td class="n ptl">'+ptsLeft(r,d)+'</td></tr>';});
   h+='</tbody></table><h2>Pick Splits</h2><div class="games">';
   h=aliveBox(d)+wit(d)+h;
   d.games.forEach(g=>{const n=g.favN+g.dogN,p=n?Math.round(100*g.favN/n):0;
@@ -373,6 +375,16 @@ function aliveLabel(n){if(!ALIVE)return null;const s=ALIVE.res[n];if(!s)return n
   if(s.c2)return {t:'Top 2 clinched',c:'c'};
   if(s.top2)return {t:one&&s.w2.length<all?'2nd if '+s.w2.join(' or '):'Alive for 2nd',c:'s'};
   return null}
+// Points still riding on undecided games. Each value 1..N is used once a week, so the
+// values a player has not used yet are what their hidden picks are worth.
+function ptsLeftInfo(r,d){if(!r.P)return {n:0,exact:true,teams:[]};const N=d.games.length;
+  const op=(r.op||[]).filter(x=>!d.games[x[0]].winner&&x[1]);const known=op.reduce((a,x)=>a+x[2],0),teams=op.map(x=>x[1]);
+  const hidden=Math.max(0,r.P-op.length);if(!hidden)return {n:known,exact:true,teams};
+  if(typeof r.p!=='string')return null;
+  const used=new Set(r.p.split(' ').map(x=>+x.slice(1)).filter(v=>v>0));const free=[];for(let v=N;v>=1;v--)if(!used.has(v))free.push(v);
+  const top=free.slice(0,hidden).reduce((a,v)=>a+v,0);return {n:known+top,exact:free.length===hidden,teams}}
+function ptsLeft(r,d){const x=ptsLeftInfo(r,d);if(!x)return String(r.P);if(!x.n&&x.exact)return '–';
+  return (x.exact?'':'≤')+x.n+(x.teams.length===1&&r.P===1?'<small>'+esc(x.teams[0])+'</small>':'')}
 function aliveTag(n){const l=aliveLabel(n);return l?'<span class="al '+l.c+'">'+esc(l.t)+'</span>':''}
 function aliveBox(d){if(!ALIVE)return '';const rows=d.rows,res=ALIVE.res,k=ALIVE.und.length;
   const c1=rows.filter(r=>res[r.name].c1),f=rows.filter(r=>res[r.name].first&&!res[r.name].c1),t2=rows.filter(r=>res[r.name].top2&&!res[r.name].first);
