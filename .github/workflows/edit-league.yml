@@ -1,0 +1,47 @@
+name: Edit my fantasy team (approved moves)
+
+# Manual only. Makes exactly the moves given (lineup changes and waiver claims)
+# for my own team, with the YAHOO_COOKIES secret. What it sees is encrypted for
+# the public key given (the repo is public).
+on:
+  workflow_dispatch:
+    inputs:
+      moves:
+        description: "JSON: league, team, lineup {player id: position}, claims [{add, drop, faab}]"
+        required: true
+      pubkey:
+        description: "Base64 PEM RSA public key to encrypt the result for"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fantasy-edit
+  cancel-in-progress: false
+
+jobs:
+  edit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.49.1-chromium
+      - name: Install Playwright
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Make the approved moves
+        env:
+          YAHOO_COOKIES: ${{ secrets.YAHOO_COOKIES }}
+          MOVES: ${{ inputs.moves }}
+          LEAGUE_PUBKEY: ${{ inputs.pubkey }}
+          OUT_DIR: league_out
+        run: python scripts/edit_league.py
