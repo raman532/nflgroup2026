@@ -1,0 +1,58 @@
+name: My pick'em picks (read or set approved picks)
+
+# Manual only. MODE read: reads my picks page, changes nothing. MODE submit: sets
+# exactly the picks given and saves once. Output is encrypted for the public key
+# given (the repo is public).
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "read or submit"
+        required: true
+        default: read
+      picks:
+        description: "JSON for submit: {week, picks: {game: {team, points, points_name}}}"
+        required: false
+        default: ""
+      picks_url:
+        description: "Optional: the picks page URL"
+        required: false
+        default: ""
+      pubkey:
+        description: "Base64 PEM RSA public key to encrypt the result for"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pickem-picks
+  cancel-in-progress: false
+
+jobs:
+  picks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.49.1-chromium
+      - name: Install Playwright
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Read or set my picks
+        env:
+          YAHOO_COOKIES: ${{ secrets.YAHOO_COOKIES }}
+          MODE: ${{ inputs.mode }}
+          PICKS: ${{ inputs.picks }}
+          PICKS_URL: ${{ inputs.picks_url }}
+          LEAGUE_PUBKEY: ${{ inputs.pubkey }}
+          OUT_DIR: league_out
+        run: python scripts/pickem_picks.py
