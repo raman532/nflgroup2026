@@ -55,3 +55,7 @@ GitHub schedules run in UTC and may start a few minutes late. Windows:
 16:00–23:59 UTC on Fri/Sat/Sun, and 00:00–05:59 UTC on the morning after
 Thu/Fri/Sat/Sun/Mon games. The job stops after 2027-01-10 (`LAST_DAY`).
 To stop it sooner: **Actions → Update pick'em standings → ⋯ → Disable workflow**.
+
+## Changing the page
+
+When you change `index.html`, also change the `<meta name="build" content="...">` value near the top (any new text, e.g. the date plus a number). Installed home-screen apps check it when they refresh and load the new page by themselves.

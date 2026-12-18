@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="build" content="2026-12-17.2">
 <title>NFLGROUP2026 Standings</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -406,7 +407,7 @@ let LAST_LOAD=Date.now(),REFRESHING=false;
 async function refreshNow(){if(REFRESHING)return;
   if(typeof load!=='function'){location.reload();return}
   REFRESHING=true;paint();
-  try{await load()}finally{REFRESHING=false;LAST_LOAD=Date.now();paint()}}
+  try{await load();if(typeof checkBuild==='function')checkBuild()}finally{REFRESHING=false;LAST_LOAD=Date.now();paint()}}
 document.addEventListener('click',e=>{if(e.target.closest('#rf'))refreshNow()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&typeof load==='function'&&Date.now()-LAST_LOAD>20000)refreshNow()});
 window.addEventListener('pageshow',e=>{if(e.persisted&&typeof load==='function')refreshNow()});
@@ -472,7 +473,15 @@ try{const t=localStorage.getItem('pickemTab');if(t==='s'||t==='m')tab(t)}catch(e
 </script>
 <script>
 async function load(){try{const r=await fetch('standings.json?t='+Date.now(),{cache:'no-store'});render(await r.json());fetch('overall.json?t='+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).then(renderSeason).catch(()=>{});fetch('winnings.json?t='+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).then(w=>{if(w){WINS=w;renderMoney();paint()}}).catch(()=>{})}catch(e){$('#meta').innerHTML='<span class="chip">Could not load standings</span>'}}
-load();setInterval(load,180000);
+// Installed home-screen apps keep the page they first loaded; when the site has a
+// newer build, load it (once per build, so a stale cache cannot loop).
+const BUILD=(document.querySelector('meta[name=build]')||{}).content||'';
+async function checkBuild(){try{const t=await (await fetch('index.html?t='+Date.now(),{cache:'no-store'})).text();
+  const m=t.match(/<meta name="build" content="([^"]+)">/);if(!m||!BUILD||m[1]===BUILD)return;
+  const k='pickemBuildTried';let tried='';try{tried=sessionStorage.getItem(k)||''}catch(e){}
+  if(tried===m[1])return;try{sessionStorage.setItem(k,m[1])}catch(e){}
+  location.replace(location.pathname+'?v='+encodeURIComponent(m[1]))}catch(e){}}
+load();checkBuild();setInterval(()=>{load();checkBuild()},180000);
 </script>
 </body>
 </html>
