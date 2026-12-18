@@ -349,7 +349,7 @@ let ALIVE=null;
 const beatsW=(a,b)=>a.L<b.L||(a.L===b.L&&a.pts>b.pts);
 function aliveInfo(d){
   const und=d.games.map((g,i)=>g.winner?-1:i).filter(i=>i>=0);
-  if(!und.length||und.length===d.games.length)return null;
+  if(und.length!==1)return null;  // only meaningful once a single game is left
   const N=d.games.length,vis=new Set();d.rows.forEach(r=>(r.op||[]).forEach(x=>vis.add(x[0])));
   const exact=und.length<=12&&und.every(i=>vis.has(i))&&d.rows.every(r=>Array.isArray(r.op));
   const res={};d.rows.forEach(r=>res[r.name]={first:false,top2:false,c1:true,c2:true,w1:[],w2:[]});
