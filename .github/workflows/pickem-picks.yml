@@ -11,7 +11,7 @@ on:
         required: true
         default: read
       picks:
-        description: "JSON for submit: {week, picks: {game: {team, points, points_name}}}"
+        description: "JSON for submit: {week, picks: {game id: {side f|u, points}}}"
         required: false
         default: ""
       picks_url:

@@ -4,8 +4,8 @@ NFLGROUP2026 Yahoo pick'em group, with the YAHOO_COOKIES secret.
 read:   opens the group overview and my picks page, saves their text and form
         structure. Changes nothing.
 submit: sets exactly the picks given in PICKS and saves the form once, then reads
-        the page back. PICKS (JSON): {"week": 15, "picks": {"<game key>": {"team": "<value>", "points": <n>}}}
-        The game keys and team values are the form's own, as found by read.
+        the page back. PICKS (JSON): {"week": 15, "picks": {"<game id>": {"side": "f"|"u", "points": <n>}}}
+        side f = the team in Yahoo's Favorite column, u = Underdog column.
 
 Everything it sees is encrypted for LEAGUE_PUBKEY (the repo is public) and printed
 as base64 between markers; only counts are printed in clear.
@@ -65,14 +65,18 @@ def main(mode, picks):
         check_signed_in(page)
         snap(page, "picks page")
         if mode == "submit":
-            result["set"] = page.evaluate(SET_JS, picks["picks"])
-            if not all(r.get("ok") for r in result["set"]):
-                raise RuntimeError("could not set every pick; nothing saved")
-            btns = [x for x in page.query_selector_all("form [type=submit], form button") if x.is_visible()
-                    and re.search(r"save|submit", (x.inner_text() or x.get_attribute("value") or ""), re.I)]
-            if not btns:
-                raise RuntimeError("no visible Save/Submit button; nothing saved")
-            btns[0].click()
+            done = []
+            for gid, v in picks["picks"].items():
+                radio = page.locator(f"#p{v['side']}{gid}")
+                if radio.count() != 1 or radio.is_disabled():
+                    raise RuntimeError(f"game {gid}: pick not available (locked?); nothing saved")
+                radio.check(force=True)
+                page.select_option(f'select[name="c{gid}"]', str(v["points"]))
+                done.append(gid)
+            page.wait_for_timeout(1000)
+            result["filled"] = page.evaluate(READ_JS)
+            save = page.locator("a:has-text('Save Picks'), button:has-text('Save Picks'), input[value='Save Picks']").first
+            save.click()
             try:
                 page.wait_for_load_state("networkidle", timeout=20000)
             except Exception:
@@ -81,28 +85,16 @@ def main(mode, picks):
             snap(page, "after save")
             page.goto(url, wait_until="domcontentloaded", timeout=60000); page.wait_for_timeout(3500)
             snap(page, "picks page after save")
+            result["saved"] = page.evaluate(READ_JS)
         b.close()
     result["log"] = log
     return result
 
 
-# Sets each game's pick (radio with the given value) and points (select or text
-# input) by the form element names found on the picks page.
-SET_JS = r"""(picks) => Object.entries(picks).map(([g, v]) => {
-  const out = {game: g};
-  const radios = [...document.querySelectorAll('input[type=radio][name="' + g + '"]')];
-  const r = radios.find(x => x.value === String(v.team));
-  if (!r) { out.ok = false; out.why = 'no team option'; return out; }
-  if (r.disabled) { out.ok = false; out.why = 'locked'; return out; }
-  r.checked = true; r.dispatchEvent(new Event('click', {bubbles: true})); r.dispatchEvent(new Event('change', {bubbles: true}));
-  if (v.points_name) {
-    const s = document.querySelector('[name="' + v.points_name + '"]');
-    if (!s) { out.ok = false; out.why = 'no points field'; return out; }
-    s.value = String(v.points); s.dispatchEvent(new Event('input', {bubbles: true})); s.dispatchEvent(new Event('change', {bubbles: true}));
-    if (s.value !== String(v.points)) { out.ok = false; out.why = 'points not accepted'; return out; }
-  }
-  out.ok = true; return out;
-})"""
+# What the form holds now: per game, the side checked (f/u/"") and the points.
+READ_JS = r"""() => Object.fromEntries([...document.querySelectorAll('#confPointForm input[type=radio][id^=pf]')].map(r => {
+  const g = r.id.slice(2); const u = document.getElementById('pu' + g); const c = document.querySelector('select[name="c' + g + '"]');
+  return [g, {side: r.checked ? 'f' : (u && u.checked ? 'u' : ''), points: c ? c.value : null}]; }))"""
 
 
 if __name__ == "__main__":
@@ -111,6 +103,10 @@ if __name__ == "__main__":
     picks = json.loads(os.environ.get("PICKS") or "{}")
     if mode == "submit":
         assert isinstance(picks.get("picks"), dict) and picks["picks"]
+        assert all(re.fullmatch(r"\d+", g) and v["side"] in ("f", "u") and 1 <= int(v["points"]) <= 16
+                   for g, v in picks["picks"].items())
+        pts = [int(v["points"]) for v in picks["picks"].values()]
+        assert len(pts) == len(set(pts)), "confidence points must be distinct"
     try:
         res = main(mode, picks)
     except Exception as e:
