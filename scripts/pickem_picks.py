@@ -65,6 +65,13 @@ def main(mode, picks):
         check_signed_in(page)
         snap(page, "picks page")
         if mode == "submit":
+            # Yahoo frees a point value from another game when it is chosen again,
+            # so first clear the points of every game being set, then set them.
+            for gid in picks["picks"]:
+                sel = page.locator(f'select[name="c{gid}"]')
+                if sel.count() == 1 and not sel.is_disabled():
+                    sel.select_option("0")
+            page.wait_for_timeout(500)
             done = []
             for gid, v in picks["picks"].items():
                 radio = page.locator(f"#p{v['side']}{gid}")
@@ -75,6 +82,10 @@ def main(mode, picks):
                 done.append(gid)
             page.wait_for_timeout(1000)
             result["filled"] = page.evaluate(READ_JS)
+            bad = [g for g, v in picks["picks"].items()
+                   if result["filled"].get(g, {}).get("side") != v["side"] or result["filled"].get(g, {}).get("points") != str(v["points"])]
+            if bad:
+                raise RuntimeError(f"form did not take the picks for {bad}; nothing saved")
             save = page.locator("a:has-text('Save Picks'), button:has-text('Save Picks'), input[value='Save Picks']").first
             save.click()
             try:
