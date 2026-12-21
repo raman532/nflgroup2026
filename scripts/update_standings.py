@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sys
+import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -27,6 +28,10 @@ EXPECTED = int(os.environ.get("EXPECTED_ENTRIES", "43"))
 LAST_DAY = dt.date.fromisoformat(os.environ.get("LAST_DAY", "2027-01-10"))
 ROOT = Path(os.environ.get("REPO_ROOT", Path(__file__).resolve().parent.parent))
 CT = ZoneInfo("America/Chicago")
+TIE = "TIE"   # the "winner" of a game that ended in a tie: decided, but neither a win nor a loss
+ESPN_URL = os.environ.get("ESPN_SCOREBOARD_URL",
+                          "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week={week}&dates={season}")
+ESPN_ABBR = {"WAS": "WSH"}   # Yahoo's code -> ESPN's, where they differ
 
 # The two table readers below are the same ones the Claude routine uses.
 JS_WEEKLY = r"""(()=>{const t=document.querySelector('table');if(!t)return 'NO_TABLE';const tr=[...t.rows];const n=tr[0].cells.length-2;const fav=[...tr[0].cells].slice(1,1+n).map(c=>c.innerText.trim()),dog=[...tr[2].cells].slice(1,1+n).map(c=>c.innerText.trim());const games=fav.map((f,i)=>({fav:f,dog:dog[i],winner:null,favN:0,dogN:0,hidden:0}));const issues=[];const cl=x=>x.innerText.trim().replace(/\s+/g,'');const dr=[...t.querySelectorAll('tr.data-row')].filter(r=>r.cells[0].querySelector('a'));dr.forEach(r=>[...r.cells].slice(1,1+n).forEach((x,i)=>{if(cl(x)==='--')games[i].hidden++;}));const rows=dr.map(r=>{const c=[...r.cells];let L=0,P=0,W=0,B=0,sumW=0;const pk=[];c.slice(1,1+n).forEach((x,i)=>{const s=cl(x);pk.push(s);const m=s.match(/^(\w+)\((\d+)\)$/);const k=x.className.includes('incorrect')?'L':x.className.includes('correct')?'W':'P';const g=games[i];if(m){if(m[1]===g.fav)g.favN++;else g.dogN++;if(k!=='P'){const w=(k==='W')===(m[1]===g.fav)?g.fav:g.dog;if(g.winner&&g.winner!==w)issues.push('winner conflict '+g.fav);g.winner=w;}}if(s===''||(!m&&s!=='--')){B++;if(g.hidden===0)L++;else P++;}else if(k==='L')L++;else if(k==='W'){W++;sumW+=+m[2];}else P++;});const pts=+c[1+n].innerText.trim()||0;if(sumW!==pts)issues.push(c[0].innerText.trim()+' pts '+pts+' vs '+sumW);return {name:c[0].innerText.trim(),L,W,P,B,pts,pk}});rows.sort((a,b)=>a.L-b.L||b.pts-a.pts);games.forEach(g=>{if(g.hidden>0){g.favN=0;g.dogN=0;}});const hs=[...document.querySelectorAll('h1,h2,h3,h4,.current,.selected')].map(e=>e.innerText.trim());const wi=hs.indexOf('Week');const wk=wi>=0?+hs[wi+1]:null;return JSON.stringify({week:wk,count:rows.length,issues,games,rows});})()"""
@@ -118,6 +123,53 @@ def season_gate(s):
 PICK = re.compile(r"^(\w+)\((\d+)\)$")
 
 
+def espn_ties(week, pairs, season):
+    """Which of the given (fav, dog) games ESPN's scoreboard shows as final with
+    equal scores. Returns a set of indices into pairs. Any error: an empty set."""
+    try:
+        req = urllib.request.Request(ESPN_URL.format(week=week, season=season), headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            events = json.loads(r.read().decode("utf-8")).get("events", [])
+    except Exception as e:
+        print(f"::warning::ESPN scoreboard not read, so ties cannot be checked: {e}")
+        return set()
+    final_ties = set()
+    for ev in events:
+        comp = (ev.get("competitions") or [{}])[0]
+        done = (comp.get("status") or ev.get("status") or {}).get("type", {}).get("completed")
+        teams = comp.get("competitors") or []
+        if not done or len(teams) != 2:
+            continue
+        try:
+            a, b = (float(t.get("score")) for t in teams)
+        except (TypeError, ValueError):
+            continue
+        if a == b:
+            final_ties.add(frozenset(str(t.get("team", {}).get("abbreviation", "")).upper() for t in teams))
+    code = lambda x: ESPN_ABBR.get(x.upper(), x.upper())
+    return {i for i, (f, d) in enumerate(pairs) if frozenset((code(f), code(d))) in final_ties}
+
+
+def mark_ties(w, today):
+    """Yahoo leaves every pick on a tied game unmarked (neither right nor wrong), so
+    the table reader sees it as still open. For each locked game with no winner,
+    ask ESPN whether it ended in a tie; if so mark it decided with winner TIE and
+    take it off each entry's games still pending. Wins and losses stay as they are."""
+    open_games = [i for i, g in enumerate(w["games"]) if not g["winner"] and g.get("hidden", 0) == 0]
+    if not open_games:
+        return []
+    season = today.year if today.month >= 8 else today.year - 1
+    found = espn_ties(w["week"], [(w["games"][i]["fav"], w["games"][i]["dog"]) for i in open_games], season)
+    tied = [open_games[k] for k in sorted(found)]
+    for i in tied:
+        w["games"][i]["winner"] = TIE
+        for r in w["rows"]:
+            pk = r.get("pk") or []
+            if i < len(pk) and PICK.match(pk[i]) and r["P"] > 0:
+                r["P"] -= 1
+    return tied
+
+
 def open_picks(w, row):
     """Each entry's pick for every game that has locked (picks visible) but has no
     winner yet: [game index, team, points], team "" for a blank pick. The page
@@ -158,7 +210,9 @@ def build_data(w, now):
 
 def merge_season(w, s, prev, now):
     """Same rules as the routine's merge.py."""
-    wk = w["week"]; G = s["games"]; D = sum(1 for g in w["games"] if g["winner"]); N = len(w["games"])
+    wk = w["week"]; G = s["games"]; N = len(w["games"])
+    DA = sum(1 for g in w["games"] if g["winner"])                    # decided, ties included (for the label)
+    D = sum(1 for g in w["games"] if g["winner"] and g["winner"] != TIE)   # decided with a winner (what Yahoo's W-L counts)
     if D == 0:
         base = G
     elif prev.get("week") == wk and "baseGames" in prev:
@@ -171,14 +225,14 @@ def merge_season(w, s, prev, now):
     if G == base:
         rows = [dict(name=r["name"], pts=r["pts"] + wr[r["name"]]["pts"], W=r["W"] + wr[r["name"]]["W"],
                      L=r["L"] + D - wr[r["name"]]["W"], yr=r["rank"]) for r in s["rows"]]
-        label = f"Through Week {wk-1}" if D == 0 else (f"Through Week {wk}" if D == N else f"Live: Week {wk} so far ({D} of {N} games)")
+        label = f"Through Week {wk-1}" if DA == 0 else (f"Through Week {wk}" if DA == N else f"Live: Week {wk} so far ({DA} of {N} games)")
     elif G == base + D:
         rows = [dict(name=r["name"], pts=r["pts"], W=r["W"], L=r["L"], yr=r["rank"]) for r in s["rows"]]
-        label = f"Through Week {wk}" if D == N else f"Live: Week {wk} so far ({D} of {N} games)"
+        label = f"Through Week {wk}" if DA == N else f"Live: Week {wk} so far ({DA} of {N} games)"
     elif base < G < base + D and all(r.get("pk") for r in w["rows"]):
         # Yahoo has taken in only the first (G - base) decided games, in kickoff order
         # (the order of the group-picks table): add the rest from each entry's picks.
-        dec = [i for i, g in enumerate(w["games"]) if g["winner"]]
+        dec = [i for i, g in enumerate(w["games"]) if g["winner"] and g["winner"] != TIE]
         missing = dec[G - base:]
         rows = []
         for r in s["rows"]:
@@ -190,7 +244,7 @@ def merge_season(w, s, prev, now):
                 else:
                     L += 1
             rows.append(dict(name=r["name"], pts=pts, W=W, L=L, yr=r["rank"]))
-        label = f"Through Week {wk}" if D == N else f"Live: Week {wk} so far ({D} of {N} games)"
+        label = f"Through Week {wk}" if DA == N else f"Live: Week {wk} so far ({DA} of {N} games)"
     else:
         rows = [dict(name=r["name"], pts=r["pts"], W=r["W"], L=r["L"], yr=r["rank"]) for r in s["rows"]]
         label = f"Week {wk} in progress (Yahoo)"
@@ -229,11 +283,14 @@ def merge_season(w, s, prev, now):
 
 def build_winnings(data, prev):
     weeks = [x for x in prev.get("weeks", []) if x.get("week") != data["week"]]
-    entry = {"week": data["week"], "games": len(data["games"]),
+    ties = sum(1 for g in data["games"] if g["winner"] == TIE)
+    entry = {"week": data["week"], "games": len(data["games"]) - ties,   # games with a winner: wins = games - losses
              "rows": [dict({"name": r["name"], "L": r["L"], "pts": r["pts"]}, **({"p": r["p"]} if "p" in r else {}))
                       for r in data["rows"]]}
     if all("p" in r for r in data["rows"]):
         entry["gm"] = [[g["fav"], g["dog"], g["winner"], g["favN"], g["dogN"]] for g in data["games"]]
+    if ties:
+        entry["ties"] = ties
     weeks.append(entry)
     weeks.sort(key=lambda x: x["week"])
     return {"updatedAt": data["updatedAt"], "weeks": weeks}
@@ -281,6 +338,8 @@ def main():
         page = ctx.new_page()
 
         w = read_table(page, GROUP_URL, JS_WEEKLY, weekly_gate)   # raises if the weekly check fails
+        for i in mark_ties(w, now_ct.date()):
+            print(f"Tie: {w['games'][i]['fav']}-{w['games'][i]['dog']} (ESPN final, equal scores)")
         data = build_data(w, now)
         season = None
         try:
@@ -329,6 +388,7 @@ def cli(argv):
     errs = weekly_gate(w)
     if errs:
         raise CheckFailed("; ".join(map(str, errs)))
+    mark_ties(w, dt.datetime.now(CT).date())
     now = dt.datetime.now(CT).replace(microsecond=0).isoformat()
     data = build_data(w, now)
     (out / "DATA.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")

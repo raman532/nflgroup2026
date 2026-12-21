@@ -49,6 +49,15 @@ the weekly table update).
   sorted by points, and its average must match Yahoo's Group Average.
 - If a check fails, it reloads once and retries before giving up.
 
+## Tied games
+
+Yahoo leaves every pick on a tied game unmarked, so on its own the job would
+treat the game as still open. For any locked game with no winner, the job asks
+ESPN's public scoreboard whether it ended in a tie. If it did, the game is
+recorded as decided with winner `TIE`: it counts as neither a win nor a loss for
+anyone, and the page shows it as "Tie". If ESPN can't be reached, the job
+carries on as before and checks again on its next run.
+
 ## Schedule
 
 GitHub schedules run in UTC and may start a few minutes late. Windows:

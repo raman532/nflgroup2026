@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="build" content="2026-12-17.2">
+<meta name="build" content="2026-12-20.1">
 <title>NFLGROUP2026 Standings</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -197,6 +197,7 @@ let WT='Weekly Standings',VIEW='w',WMETA='',SMETA='',MMETA='',CUR=null,WINS=null
 try{ME=localStorage.getItem('pickemMe')||null}catch(e){}
 const isMe=n=>ME!==null&&n===ME;
 const plural=(n,w)=>n+' '+w+(n===1?'':(w==='loss'?'es':'s'));
+const isTie=g=>g&&g.winner==='TIE';  // a game that ended in a tie: decided, but neither a win nor a loss
 const usd=v=>'$'+(Number.isInteger(v)?v:v.toFixed(2));
 function render(d){
   CUR=d;ALIVE=aliveInfo(d);
@@ -213,8 +214,8 @@ function render(d){
   h+='</tbody></table><h2>Pick Splits</h2><div class="games">';
   h=aliveBox(d)+wit(d)+h;
   d.games.forEach(g=>{const n=g.favN+g.dogN,p=n?Math.round(100*g.favN/n):0;
-    const fc=g.winner?(g.winner===g.fav?'w':'l'):'',dc=g.winner?(g.winner===g.dog?'w':'l'):'';
-    h+='<div class="g"><span class="t '+fc+'">'+esc(g.fav)+'</span><div class="bar"><span style="width:'+p+'%"></span></div><span class="t right '+dc+'">'+esc(g.dog)+'</span><span class="cnt">'+(n?esc(g.fav)+' '+g.favN+' · '+esc(g.dog)+' '+g.dogN:'Picks hidden until kickoff')+(g.winner?' · '+esc(g.winner)+' won':'')+'</span></div>';});
+    const tg=isTie(g),fc=g.winner&&!tg?(g.winner===g.fav?'w':'l'):'',dc=g.winner&&!tg?(g.winner===g.dog?'w':'l'):'';
+    h+='<div class="g"><span class="t '+fc+'">'+esc(g.fav)+'</span><div class="bar"><span style="width:'+p+'%"></span></div><span class="t right '+dc+'">'+esc(g.dog)+'</span><span class="cnt">'+(n?esc(g.fav)+' '+g.favN+' · '+esc(g.dog)+' '+g.dogN:'Picks hidden until kickoff')+(tg?' · Tie':g.winner?' · '+esc(g.winner)+' won':'')+'</span></div>';});
   $('#body').innerHTML=h+'</div>'+crowd(d);
   renderMoney();
   paint();
@@ -239,7 +240,7 @@ function renderMoney(){
   const done=new Set(weeks.map(w=>w.week)),tot={};let paid=0;
   weeks.forEach(w=>{w.pz=wkPrize(w.rows);w.pz.forEach(p=>{const t=tot[p.name]||(tot[p.name]={name:p.name,amt:0,first:0,second:0});t.amt+=p.amt;paid+=p.amt;if(p.place===1)t.first++;else t.second++})});
   let live=null;
-  if(CUR&&!done.has(CUR.week)){const dec=CUR.games.filter(g=>g.winner).length;if(dec>0)live={week:CUR.week,games:dec,tot:CUR.games.length,pz:wkPrize(CUR.rows)}}
+  if(CUR&&!done.has(CUR.week)){const dec=CUR.games.filter(g=>g.winner).length;if(dec>0)live={week:CUR.week,dec,games:dec-CUR.games.filter(isTie).length,tot:CUR.games.length,pz:wkPrize(CUR.rows)}}
   MTOT=tot;
   const list=Object.values(tot).sort((a,b)=>b.amt-a.amt||b.first-a.first||a.name.localeCompare(b.name));
   MMETA='<span class="chip">'+(weeks.length?weeks.length+' week'+(weeks.length>1?'s':'')+' paid':'No weeks paid yet')+'</span><span class="chip">'+usd(paid)+' paid out</span>'+(WINS&&WINS.updatedAt?'<span class="chip">Updated '+esc(fmt(WINS.updatedAt))+'</span>':'');
@@ -248,7 +249,7 @@ function renderMoney(){
   list.forEach((t,i)=>{const cl=[];if(i===0)cl.push('lead');if(isMe(t.name))cl.push('mine');h+='<tr class="'+cl.join(' ')+'" data-n="'+esc(t.name)+'"><td class="r">'+(i+1)+'</td><td>'+esc(t.name)+who(t.name)+'</td><td class="n">'+(t.first||'–')+'</td><td class="n">'+(t.second||'–')+'</td><td class="n">'+usd(t.amt)+'</td></tr>'});
   h+='</tbody></table><h2>Week by Week</h2>';
   const line=(p,g,lv)=>'<div class="wkl"><span class="pl">'+(p.place===1?'1st':'2nd')+'</span><span>'+esc(p.name)+(p.tie?' <span class="prize">tie</span>':'')+who(p.name)+'</span><span class="rec">'+(g!=null?(g-p.L)+'–'+p.L+' · ':'')+p.pts+' pts</span><span class="amt">'+usd(p.amt)+'</span></div>';
-  if(live)h+='<div class="wk live"><div class="wkh"><b>Week '+live.week+'</b><span class="chip live">Leading · '+live.games+' of '+live.tot+' final</span></div>'+live.pz.map(p=>line(p,live.games,true)).join('')+'</div>';
+  if(live)h+='<div class="wk live"><div class="wkh"><b>Week '+live.week+'</b><span class="chip live">Leading · '+live.dec+' of '+live.tot+' final</span></div>'+live.pz.map(p=>line(p,live.games,true)).join('')+'</div>';
   weeks.slice().reverse().forEach(w=>{h+='<div class="wk"><div class="wkh"><b>Week '+w.week+'</b><span class="chip final">Final</span></div>'+w.pz.map(p=>line(p,w.games)).join('')+'</div>'});
   $('#money').innerHTML=h;if(SEAS&&!renderMoney.busy){renderMoney.busy=1;try{renderSeason(SEAS)}finally{renderMoney.busy=0}}
   const last=CUR?CUR.week-1:(weeks.length?weeks[weeks.length-1].week:0),miss=[];for(let k=1;k<=last;k++)if(!done.has(k))miss.push(k);
@@ -264,7 +265,7 @@ function wit(d){
   if(!und.length||und.length>3||!d.games.some(g=>g.winner))return '';
   const vis=new Set();d.rows.forEach(r=>(r.op||[]).forEach(x=>vis.add(x[0])));
   if(!und.every(i=>vis.has(i)))return '';
-  const tot=d.games.length;let h='<h2 style="margin-top:4px">What It Takes</h2><p class="sub">'+(und.length===1?'One game left':und.length+' games left')+'. Who takes the weekly prizes under each result (ties in a game not shown):</p>';
+  const tot=d.games.filter(g=>!isTie(g)).length;let h='<h2 style="margin-top:4px">What It Takes</h2><p class="sub">'+(und.length===1?'One game left':und.length+' games left')+'. Who takes the weekly prizes under each result (ties in a game not shown):</p>';
   for(let m=0;m<(1<<und.length);m++){
     const win={};und.forEach((gi,b)=>win[gi]=(m>>b)&1?d.games[gi].dog:d.games[gi].fav);
     const rows=d.rows.map(r=>{let L=r.L,pts=r.pts;(r.op||[]).forEach(([gi,t,p])=>{if(!(gi in win)||!t)return;if(t===win[gi])pts+=p;else L++});return {name:r.name,L,pts}}).sort((a,b)=>a.L-b.L||b.pts-a.pts);
@@ -298,9 +299,9 @@ const G=g=>Array.isArray(g)?{fav:g[0],dog:g[1],winner:g[2],favN:g[3],dogN:g[4]}:
 const codes=r=>typeof r.p==='string'?r.p.split(' '):null;
 function pickedTeam(c,g){if(!c||c==='?')return null;return c[0]==='F'?g.fav:c[0]==='D'?g.dog:null}
 // Upsets in one week: decided games where the side fewer people picked won.
-function weekUpsets(games,rows){const out=[];games.map(G).forEach((g,i)=>{if(!g.winner||g.favN===g.dogN)return;const wN=g.winner===g.fav?g.favN:g.dogN,oN=g.winner===g.fav?g.dogN:g.favN;if(wN>=oN)return;
+function weekUpsets(games,rows){const out=[];games.map(G).forEach((g,i)=>{if(!g.winner||isTie(g)||g.favN===g.dogN)return;const wN=g.winner===g.fav?g.favN:g.dogN,oN=g.winner===g.fav?g.dogN:g.favN;if(wN>=oN)return;
   const who=[];rows.forEach(r=>{const c=codes(r);if(c&&pickedTeam(c[i],g)===g.winner)who.push({name:r.name,pts:+c[i].slice(1)||0})});out.push({i,g,loser:g.winner===g.fav?g.dog:g.fav,wN,tot:g.favN+g.dogN,who})});return out}
-function crowdRecord(games){let w=0,n=0;games.map(G).forEach(g=>{if(!g.winner||g.favN===g.dogN)return;n++;if((g.favN>g.dogN?g.fav:g.dog)===g.winner)w++});return [w,n]}
+function crowdRecord(games){let w=0,n=0;games.map(G).forEach(g=>{if(!g.winner||isTie(g)||g.favN===g.dogN)return;n++;if((g.favN>g.dogN?g.fav:g.dog)===g.winner)w++});return [w,n]}
 function allWeeks(){const ws=(WINS&&Array.isArray(WINS.weeks)?WINS.weeks:[]).filter(w=>w&&Array.isArray(w.gm)&&Array.isArray(w.rows)).map(w=>({week:w.week,gm:w.gm,rows:w.rows}));
   if(CUR&&!ws.some(w=>w.week===CUR.week)&&CUR.rows.some(r=>typeof r.p==='string'))ws.push({week:CUR.week,gm:CUR.games,rows:CUR.rows,live:1});return ws.sort((a,b)=>a.week-b.week)}
 function upsetStats(){const t={};let wks=[];allWeeks().forEach(w=>{const u=weekUpsets(w.gm,w.rows);if(!u.length&&!w.gm.some(g=>G(g).winner))return;wks.push(w.week);u.forEach(x=>x.who.forEach(p=>{const s=t[p.name]||(t[p.name]={name:p.name,up:0,lone:0,pts:0});s.up++;s.pts+=p.pts;if(x.who.length<=2)s.lone++}))});return {t,wks}}
